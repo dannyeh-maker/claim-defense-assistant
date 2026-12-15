@@ -24,7 +24,11 @@ import { ResultSections } from "@/components/ResultSections";
 import { BUILT_IN_CASES } from "@/data/cases";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
 import { analyzeClaim } from "@/lib/analyzer";
-import { scanImagesToText, type OcrProgressUpdate } from "@/lib/ocrScanner";
+import {
+  scanImagesToText,
+  type OcrProgressUpdate,
+  type OcrQualityMode,
+} from "@/lib/ocrScanner";
 import { redactAllInputs } from "@/lib/piiRedactor";
 import type { AnalyzeResponse, BuiltInCase, ScenarioType } from "@/types/claim";
 
@@ -176,7 +180,13 @@ export function WorkbenchClient() {
   const [ocrField, setOcrField] = useState<
     "policyClause" | "medicalDocs" | "insurerNotice" | null
   >(null);
+  const [ocrMode, setOcrMode] = useState<OcrQualityMode>("high");
   const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
+  const [ocrFeedback, setOcrFeedback] = useState<{
+    confidence: number;
+    pageCount: number;
+    lowQuality: boolean;
+  } | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
 
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -309,28 +319,37 @@ export function WorkbenchClient() {
     e.target.value = "";
 
     setOcrError(null);
+    setOcrFeedback(null);
     setOcrField(field);
-    setOcrProgress({ statusLabel: "準備影像與本機 OCR 引擎...", progress: 5 });
+    setOcrProgress({ statusLabel: "準備影像去陰影與本機 OCR 引擎...", progress: 5 });
 
     try {
-      const recognizedText = await scanImagesToText(files, (update) => {
-        setOcrProgress(update);
+      const scanRes = await scanImagesToText(files, {
+        mode: ocrMode,
+        onProgress: (update) => {
+          setOcrProgress(update);
+        },
       });
 
-      if (!recognizedText.trim()) {
+      if (!scanRes.text.trim()) {
         setOcrError(
-          "未能從圖片中辨識出清楚文字，建議於光線充足處正對文件重新拍攝或裁切文字區域後再試。"
+          "未能從圖片中辨識出清楚文字，建議於光線充足處靠近文件正對拍攝，或分段拍攝後再試。"
         );
       } else {
         setter((prev) =>
           prev.trim()
-            ? `${prev.trim()}\n\n【拍照／掃描辨識補充】\n${recognizedText}`
-            : recognizedText
+            ? `${prev.trim()}\n\n【拍照／掃描辨識補充】\n${scanRes.text}`
+            : scanRes.text
         );
+        setOcrFeedback({
+          confidence: scanRes.averageConfidence,
+          pageCount: scanRes.pageCount,
+          lowQuality: scanRes.averageConfidence > 0 && scanRes.averageConfidence < 68,
+        });
       }
     } catch {
       setOcrError(
-        "圖片文字辨識過程發生錯誤（首次使用需連線載入繁中語言包），請確認網路狀態後重試。"
+        "圖片文字辨識過程發生錯誤（首次使用高精度模式需連線載入繁中語言包），請確認網路狀態或切換快速模式重試。"
       );
     } finally {
       setTimeout(() => {
@@ -553,13 +572,61 @@ export function WorkbenchClient() {
                   </p>
                 </div>
 
-                {livePiiPreview.totalMasked > 0 && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                    已偵測 {livePiiPreview.totalMasked} 處個資，分析時將自動遮罩
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      disabled={ocrField !== null}
+                      onClick={() => setOcrMode("high")}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        ocrMode === "high"
+                          ? "bg-brand-800 text-white shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      高精度繁中掃描（推薦）
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ocrField !== null}
+                      onClick={() => setOcrMode("fast")}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        ocrMode === "fast"
+                          ? "bg-brand-800 text-white shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      快速掃描
+                    </button>
                   </div>
-                )}
+
+                  {livePiiPreview.totalMasked > 0 && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      已偵測 {livePiiPreview.totalMasked} 處個資，分析時將自動遮罩
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {ocrFeedback && (
+                <div
+                  className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    ocrFeedback.lowQuality
+                      ? "border-amber-300 bg-amber-50 text-amber-950"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-950"
+                  }`}
+                >
+                  <span>
+                    <strong>
+                      已完成 {ocrFeedback.pageCount} 頁高精度辨識（平均辨識信心度：{ocrFeedback.confidence}%）
+                    </strong>
+                    {ocrFeedback.lowQuality
+                      ? " — 偵測到部分文字可能因反光、傾斜或字體偏小較模糊，建議靠近文字分段重拍或直接微調框內錯字。"
+                      : " — 已自動去除紙張陰影、銳化筆畫並校正保險醫療常見形近字，建議快速核對關鍵數字與藥名。"}
+                  </span>
+                </div>
+              )}
 
               {/* 與「一、選擇目前理賠情境」連動的動態文件導引橫幅 */}
               <div className="mt-3 flex flex-col gap-1 rounded-xl border border-brand-200 bg-brand-50/80 px-4 py-3 text-xs text-brand-950">
