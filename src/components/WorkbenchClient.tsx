@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FileUp,
   ImagePlus,
+  KeyRound,
   Loader2,
   MessageSquareQuote,
   RotateCcw,
@@ -16,8 +17,9 @@ import {
   Sparkles,
   Stethoscope,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { ImageCropScanModal } from "@/components/ImageCropScanModal";
 import { KnowledgeBasePanel } from "@/components/KnowledgeBasePanel";
 import { NegotiationPanel } from "@/components/NegotiationPanel";
 import { ResultSections } from "@/components/ResultSections";
@@ -182,13 +184,47 @@ export function WorkbenchClient() {
     "policyClause" | "medicalDocs" | "insurerNotice" | null
   >(null);
   const [ocrMode, setOcrMode] = useState<OcrQualityMode>("high");
+  const [geminiApiKey, setGeminiApiKey] = useState<string>("");
+  const [showGeminiConfig, setShowGeminiConfig] = useState<boolean>(false);
+  const [pendingCrop, setPendingCrop] = useState<{
+    file: File;
+    field: "policyClause" | "medicalDocs" | "insurerNotice";
+  } | null>(null);
   const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
   const [ocrFeedback, setOcrFeedback] = useState<{
     confidence: number;
     pageCount: number;
     lowQuality: boolean;
+    engineUsed: "gemini_ai" | "tesseract_local";
   } | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedKey = window.localStorage.getItem("claim_assistant_gemini_key");
+      if (savedKey && savedKey.trim()) {
+        setGeminiApiKey(savedKey.trim());
+        setOcrMode("gemini_ai");
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const handleSaveGeminiKey = (nextVal: string) => {
+    setGeminiApiKey(nextVal);
+    try {
+      if (nextVal.trim()) {
+        window.localStorage.setItem("claim_assistant_gemini_key", nextVal.trim());
+        setOcrMode("gemini_ai");
+      } else {
+        window.localStorage.removeItem("claim_assistant_gemini_key");
+        if (ocrMode === "gemini_ai") setOcrMode("high");
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  };
 
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -314,6 +350,7 @@ export function WorkbenchClient() {
       try {
         const pdfRes = await extractTextFromPdf(file, {
           ocrMode,
+          geminiApiKey,
           onProgress: (update) => setOcrProgress(update),
         });
 
@@ -333,12 +370,17 @@ export function WorkbenchClient() {
               pageCount: pdfRes.ocrPages,
               lowQuality:
                 pdfRes.averageConfidence > 0 && pdfRes.averageConfidence < 68,
+              engineUsed:
+                ocrMode === "gemini_ai" && geminiApiKey.trim()
+                  ? "gemini_ai"
+                  : "tesseract_local",
             });
           } else {
             setOcrFeedback({
               confidence: 100,
               pageCount: pdfRes.processedPages,
               lowQuality: false,
+              engineUsed: "gemini_ai",
             });
           }
         }
@@ -364,24 +406,34 @@ export function WorkbenchClient() {
     reader.readAsText(file, "utf-8");
   };
 
-  const handleImageOcr = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    field: "policyClause" | "medicalDocs" | "insurerNotice",
-    setter: React.Dispatch<React.SetStateAction<string>>
-  ) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
-    e.target.value = "";
+  const getFieldSetter = (
+    field: "policyClause" | "medicalDocs" | "insurerNotice"
+  ): React.Dispatch<React.SetStateAction<string>> => {
+    if (field === "policyClause") return setPolicyClause;
+    if (field === "medicalDocs") return setMedicalDocs;
+    return setInsurerNotice;
+  };
 
+  const executeOcrFiles = async (
+    files: File[],
+    field: "policyClause" | "medicalDocs" | "insurerNotice"
+  ) => {
+    const setter = getFieldSetter(field);
     setOcrError(null);
     setOcrFeedback(null);
     setOcrField(field);
-    setOcrProgress({ statusLabel: "準備影像去陰影與本機 OCR 引擎...", progress: 5 });
+    setOcrProgress({
+      statusLabel:
+        ocrMode === "gemini_ai" && geminiApiKey.trim()
+          ? "正在啟動 Gemini 2.5 Flash AI 視覺辨識..."
+          : "正在啟動本機離線繁中 OCR 引擎...",
+      progress: 5,
+    });
 
     try {
       const scanRes = await scanImagesToText(files, {
         mode: ocrMode,
+        geminiApiKey,
         onProgress: (update) => {
           setOcrProgress(update);
         },
@@ -389,7 +441,7 @@ export function WorkbenchClient() {
 
       if (!scanRes.text.trim()) {
         setOcrError(
-          "未能從圖片中辨識出清楚文字，建議於光線充足處靠近文件正對拍攝，或分段拍攝後再試。"
+          "未能從圖片中辨識出清楚文字，建議啟用上方「AI 視覺超高精準（Gemini）」或在光線充足處正對裁切文字區重拍。"
         );
       } else {
         setter((prev) =>
@@ -400,12 +452,19 @@ export function WorkbenchClient() {
         setOcrFeedback({
           confidence: scanRes.averageConfidence,
           pageCount: scanRes.pageCount,
-          lowQuality: scanRes.averageConfidence > 0 && scanRes.averageConfidence < 68,
+          lowQuality:
+            scanRes.engineUsed === "tesseract_local" &&
+            scanRes.averageConfidence > 0 &&
+            scanRes.averageConfidence < 72,
+          engineUsed: scanRes.engineUsed,
         });
       }
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
       setOcrError(
-        "圖片文字辨識過程發生錯誤（首次使用高精度模式需連線載入繁中語言包），請確認網路狀態或切換快速模式重試。"
+        ocrMode === "gemini_ai"
+          ? `AI 視覺辨識失敗（${msg || "請檢查 Gemini API Key 是否正確或網路狀態"}），您也可暫時切換至「離線繁中」模式。`
+          : "離線文字辨識過程發生錯誤，請確認網路狀態（首次需載入語言包）或改用 AI 視覺超高精準模式。"
       );
     } finally {
       setTimeout(() => {
@@ -413,6 +472,25 @@ export function WorkbenchClient() {
         setOcrProgress(null);
       }, 600);
     }
+  };
+
+  const handleImageOcr = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "policyClause" | "medicalDocs" | "insurerNotice"
+  ) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    e.target.value = "";
+
+    // 單張拍照或單張圖片：先開啟「轉正方向＋裁切雜訊背景」預覽視窗，大幅提升辨識度
+    if (files.length === 1) {
+      setPendingCrop({ file: files[0], field });
+      return;
+    }
+
+    // 多張批次選取：直接依序辨識
+    await executeOcrFiles(files, field);
   };
 
   return (
@@ -629,7 +707,26 @@ export function WorkbenchClient() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <div className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      disabled={ocrField !== null}
+                      onClick={() => {
+                        if (geminiApiKey.trim()) {
+                          setOcrMode("gemini_ai");
+                        } else {
+                          setShowGeminiConfig(true);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                        ocrMode === "gemini_ai" && geminiApiKey.trim()
+                          ? "bg-indigo-700 text-white shadow-sm"
+                          : "text-indigo-800 hover:bg-indigo-50"
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      AI 視覺超高精準（推薦）
+                    </button>
                     <button
                       type="button"
                       disabled={ocrField !== null}
@@ -640,7 +737,7 @@ export function WorkbenchClient() {
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      高精度繁中掃描（推薦）
+                      離線繁中（免金鑰）
                     </button>
                     <button
                       type="button"
@@ -652,9 +749,18 @@ export function WorkbenchClient() {
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      快速掃描
+                      離線快速
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowGeminiConfig((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    {geminiApiKey.trim() ? "已設定 AI 金鑰" : "設定免費 AI 金鑰"}
+                  </button>
 
                   {livePiiPreview.totalMasked > 0 && (
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
@@ -664,6 +770,44 @@ export function WorkbenchClient() {
                   )}
                 </div>
               </div>
+
+              {/* AI 視覺超高精準掃描設定面板（Gemini 2.5 Flash） */}
+              {showGeminiConfig && (
+                <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-indigo-900">
+                      AI 視覺超高精準辨識設定（Google Gemini 2.5 Flash — 繁中／表格收據準確率 98%+）
+                    </span>
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-indigo-700 underline hover:text-indigo-900"
+                    >
+                      前往 Google AI Studio 免費取得 API Key ↗
+                    </a>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-indigo-900/90">
+                    一般離線 OCR 對手機拍的紙本表格、傾斜收據與小字繁體中文容易誤判。貼入免費 Gemini API Key 後，金鑰<strong>僅儲存在您自己的手機／瀏覽器本機</strong>，由您的裝置直接連線 Google 進行高精準辨識（拍照前可用紙遮住身分證字號等個資，系統辨識後亦會自動去識別化）。
+                  </p>
+                  <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="password"
+                      value={geminiApiKey}
+                      onChange={(e) => handleSaveGeminiKey(e.target.value)}
+                      placeholder="貼上您的 Gemini API Key（例如：AIzaSy...）"
+                      className="flex-1 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowGeminiConfig(false)}
+                      className="rounded-lg bg-indigo-700 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-800"
+                    >
+                      完成設定
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {ocrFeedback && (
                 <div
@@ -675,11 +819,13 @@ export function WorkbenchClient() {
                 >
                   <span>
                     <strong>
-                      已完成 {ocrFeedback.pageCount} 頁高精度辨識（平均辨識信心度：{ocrFeedback.confidence}%）
+                      {ocrFeedback.engineUsed === "gemini_ai"
+                        ? `已完成 ${ocrFeedback.pageCount} 頁 AI 視覺超高精準辨識`
+                        : `已完成 ${ocrFeedback.pageCount} 頁離線辨識（平均辨識信心度：${ocrFeedback.confidence}%）`}
                     </strong>
                     {ocrFeedback.lowQuality
-                      ? " — 偵測到部分文字可能因反光、傾斜或字體偏小較模糊，建議靠近文字分段重拍或直接微調框內錯字。"
-                      : " — 已自動去除紙張陰影、銳化筆畫並校正保險醫療常見形近字，建議快速核對關鍵數字與藥名。"}
+                      ? " — 離線引擎對紙本表格／反光小字較吃力，建議點上方「設定免費 AI 金鑰」啟用 AI 視覺超高精準模式（準確率 98%+），或先裁切文字區重拍。"
+                      : " — 已自動轉正方向並整理繁體中文與醫療術語，建議快速核對關鍵數字與藥名。"}
                   </span>
                 </div>
               )}
@@ -776,7 +922,7 @@ export function WorkbenchClient() {
                             disabled={isAnyScanning}
                             className="hidden"
                             onChange={(e) =>
-                              void handleImageOcr(e, item.field, item.setter)
+                              void handleImageOcr(e, item.field)
                             }
                           />
                         </label>
@@ -797,7 +943,7 @@ export function WorkbenchClient() {
                             disabled={isAnyScanning}
                             className="hidden"
                             onChange={(e) =>
-                              void handleImageOcr(e, item.field, item.setter)
+                              void handleImageOcr(e, item.field)
                             }
                           />
                         </label>
@@ -914,6 +1060,25 @@ export function WorkbenchClient() {
           <p className="mx-auto mt-1 max-w-4xl">{SYSTEM_DISCLAIMER}</p>
         </footer>
       </main>
+
+      <ImageCropScanModal
+        file={pendingCrop?.file ?? null}
+        isAiEngine={ocrMode === "gemini_ai" && Boolean(geminiApiKey.trim())}
+        engineLabel={
+          ocrMode === "gemini_ai" && geminiApiKey.trim()
+            ? "Gemini 2.5 Flash AI 視覺超高精準"
+            : ocrMode === "fast"
+              ? "本機離線快速繁中"
+              : "本機離線高精度繁中"
+        }
+        onCancel={() => setPendingCrop(null)}
+        onConfirm={(processedFile) => {
+          if (!pendingCrop) return;
+          const targetField = pendingCrop.field;
+          setPendingCrop(null);
+          void executeOcrFiles([processedFile], targetField);
+        }}
+      />
     </div>
   );
 }

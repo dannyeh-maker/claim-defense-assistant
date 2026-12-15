@@ -21,11 +21,13 @@ export async function extractTextFromPdf(
   file: File,
   options?: {
     ocrMode?: OcrQualityMode;
+    geminiApiKey?: string;
     onProgress?: (update: OcrProgressUpdate) => void;
   }
 ): Promise<PdfExtractResult> {
   const onProgress = options?.onProgress;
   const ocrMode: OcrQualityMode = options?.ocrMode ?? "high";
+  const geminiApiKey = options?.geminiApiKey;
 
   onProgress?.({ statusLabel: "載入本機 PDF 解析引擎...", progress: 5 });
 
@@ -122,6 +124,7 @@ export async function extractTextFromPdf(
     if (renderedFiles.length > 0) {
       const ocrRes = await scanImagesToText(renderedFiles, {
         mode: ocrMode,
+        geminiApiKey,
         onProgress: (u) => {
           onProgress?.({
             statusLabel: `掃描型 PDF ${u.statusLabel}`,
