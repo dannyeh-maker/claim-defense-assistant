@@ -4,8 +4,10 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  Camera,
   ClipboardCheck,
   FileUp,
+  ImagePlus,
   Loader2,
   RotateCcw,
   Scale,
@@ -20,6 +22,7 @@ import { ResultSections } from "@/components/ResultSections";
 import { BUILT_IN_CASES } from "@/data/cases";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
 import { analyzeClaim } from "@/lib/analyzer";
+import { scanImagesToText, type OcrProgressUpdate } from "@/lib/ocrScanner";
 import { redactAllInputs } from "@/lib/piiRedactor";
 import type { AnalyzeResponse, BuiltInCase, ScenarioType } from "@/types/claim";
 
@@ -61,6 +64,12 @@ export function WorkbenchClient() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
+
+  const [ocrField, setOcrField] = useState<
+    "policyClause" | "medicalDocs" | "insurerNotice" | null
+  >(null);
+  const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
 
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -134,7 +143,7 @@ export function WorkbenchClient() {
 
   const handleFileUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
-    setter: (val: string) => void
+    setter: React.Dispatch<React.SetStateAction<string>>
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -146,6 +155,48 @@ export function WorkbenchClient() {
     };
     reader.readAsText(file, "utf-8");
     e.target.value = "";
+  };
+
+  const handleImageOcr = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "policyClause" | "medicalDocs" | "insurerNotice",
+    setter: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    e.target.value = "";
+
+    setOcrError(null);
+    setOcrField(field);
+    setOcrProgress({ statusLabel: "準備影像與本機 OCR 引擎...", progress: 5 });
+
+    try {
+      const recognizedText = await scanImagesToText(files, (update) => {
+        setOcrProgress(update);
+      });
+
+      if (!recognizedText.trim()) {
+        setOcrError(
+          "未能從圖片中辨識出清楚文字，建議於光線充足處正對文件重新拍攝或裁切文字區域後再試。"
+        );
+      } else {
+        setter((prev) =>
+          prev.trim()
+            ? `${prev.trim()}\n\n【拍照／掃描辨識補充】\n${recognizedText}`
+            : recognizedText
+        );
+      }
+    } catch {
+      setOcrError(
+        "圖片文字辨識過程發生錯誤（首次使用需連線載入繁中語言包），請確認網路狀態後重試。"
+      );
+    } finally {
+      setTimeout(() => {
+        setOcrField(null);
+        setOcrProgress(null);
+      }, 600);
+    }
   };
 
   return (
@@ -335,10 +386,10 @@ export function WorkbenchClient() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    三、貼上或上傳案件文件（支援 .txt / .md 純文字匯入）
+                    三、貼上、拍照掃描或上傳案件文件（支援手機相機 OCR、相簿圖檔與 .txt / .md）
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    分析前系統會自動執行個資去識別化；若尚未取得保單條款，可直接留空，系統將自動標示「尚未提供條款文字」原則性警示。
+                    拍照與文字辨識皆在您的手機／瀏覽器本機執行，影像絕不上傳外部伺服器；辨識後系統會自動偵測並遮罩個資。若無保單條款可留空。
                   </p>
                 </div>
 
@@ -350,96 +401,148 @@ export function WorkbenchClient() {
                 )}
               </div>
 
+              {ocrError && (
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>{ocrError}</span>
+                </div>
+              )}
+
               <div className="mt-4 grid gap-4 lg:grid-cols-3">
-                {/* Input 1: Policy Clause */}
-                <div className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="policy-clause-input"
-                      className="text-xs font-bold text-slate-900"
+                {[
+                  {
+                    field: "policyClause" as const,
+                    id: "policy-clause-input",
+                    label: "1. 保單條款（優先拆解）",
+                    value: policyClause,
+                    setter: setPolicyClause,
+                    placeholder:
+                      "可直接點上方「拍照掃描」拍紙本保單，或貼上住院醫療險、防癌險條款（是否限住院、有無 2-2-7 限制、手術／化療／放療定義與除外責任）。若未提供可留空...",
+                  },
+                  {
+                    field: "medicalDocs" as const,
+                    id: "medical-docs-input",
+                    label: "2. 診斷書／收據／醫囑",
+                    value: medicalDocs,
+                    setter: setMedicalDocs,
+                    placeholder:
+                      "可直接點上方「拍照掃描」拍診斷證明書、醫療收據或藥袋，或貼上診斷名稱、治療經過、手術／雷射／放療次數、用藥名稱與自費明細...",
+                  },
+                  {
+                    field: "insurerNotice" as const,
+                    id: "insurer-notice-input",
+                    label: "3. 保險公司照會／拒賠說明",
+                    value: insurerNotice,
+                    setter: setInsurerNotice,
+                    placeholder:
+                      "可直接點上方「拍照掃描」拍理賠照會函、同意書或拒賠通知書，或貼上對方回覆內容（若為就醫前健檢可留空）...",
+                  },
+                ].map((item) => {
+                  const isScanningThis = ocrField === item.field;
+                  const isAnyScanning = ocrField !== null;
+                  return (
+                    <div
+                      key={item.field}
+                      className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
                     >
-                      1. 保單條款（優先拆解）
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100">
-                      <FileUp className="h-3 w-3" />
-                      匯入文字檔
-                      <input
-                        type="file"
-                        accept=".txt,.md,.csv"
-                        className="hidden"
-                        onChange={(e) => handleFileUpload(e, setPolicyClause)}
-                      />
-                    </label>
-                  </div>
-                  <textarea
-                    id="policy-clause-input"
-                    rows={8}
-                    value={policyClause}
-                    onChange={(e) => setPolicyClause(e.target.value)}
-                    placeholder="貼上住院醫療險、防癌險或手術險條款（是否限住院、有無 2-2-7 限制、手術／化療／放療定義與除外責任）。若未提供可留空..."
-                    className="mt-2 w-full flex-1 resize-y rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
+                      <label
+                        htmlFor={item.id}
+                        className="text-xs font-bold text-slate-900"
+                      >
+                        {item.label}
+                      </label>
 
-                {/* Input 2: Medical Docs */}
-                <div className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="medical-docs-input"
-                      className="text-xs font-bold text-slate-900"
-                    >
-                      2. 診斷書／收據／醫囑
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100">
-                      <FileUp className="h-3 w-3" />
-                      匯入文字檔
-                      <input
-                        type="file"
-                        accept=".txt,.md,.csv"
-                        className="hidden"
-                        onChange={(e) => handleFileUpload(e, setMedicalDocs)}
-                      />
-                    </label>
-                  </div>
-                  <textarea
-                    id="medical-docs-input"
-                    rows={8}
-                    value={medicalDocs}
-                    onChange={(e) => setMedicalDocs(e.target.value)}
-                    placeholder="貼上診斷名稱、治療經過、手術／雷射／放療次數、用藥名稱（如 Tamoxifen）及收據自費項目明細..."
-                    className="mt-2 w-full flex-1 resize-y rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <label
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                            isAnyScanning
+                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                              : "cursor-pointer border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                          }`}
+                        >
+                          <Camera className="h-3 w-3" />
+                          拍照掃描
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            disabled={isAnyScanning}
+                            className="hidden"
+                            onChange={(e) =>
+                              void handleImageOcr(e, item.field, item.setter)
+                            }
+                          />
+                        </label>
 
-                {/* Input 3: Insurer Notice */}
-                <div className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="insurer-notice-input"
-                      className="text-xs font-bold text-slate-900"
-                    >
-                      3. 保險公司照會／拒賠說明
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100">
-                      <FileUp className="h-3 w-3" />
-                      匯入文字檔
-                      <input
-                        type="file"
-                        accept=".txt,.md,.csv"
-                        className="hidden"
-                        onChange={(e) => handleFileUpload(e, setInsurerNotice)}
+                        <label
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                            isAnyScanning
+                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                              : "cursor-pointer border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          <ImagePlus className="h-3 w-3" />
+                          相簿／掃描圖
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            disabled={isAnyScanning}
+                            className="hidden"
+                            onChange={(e) =>
+                              void handleImageOcr(e, item.field, item.setter)
+                            }
+                          />
+                        </label>
+
+                        <label
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                            isAnyScanning
+                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                              : "cursor-pointer border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          <FileUp className="h-3 w-3" />
+                          文字檔
+                          <input
+                            type="file"
+                            accept=".txt,.md,.csv"
+                            disabled={isAnyScanning}
+                            className="hidden"
+                            onChange={(e) => handleFileUpload(e, item.setter)}
+                          />
+                        </label>
+                      </div>
+
+                      {isScanningThis && ocrProgress && (
+                        <div className="mt-2.5 rounded-lg border border-brand-200 bg-brand-50/80 p-2.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-brand-900">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-700" />
+                              {ocrProgress.statusLabel}
+                            </span>
+                            <span>{ocrProgress.progress}%</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-brand-200">
+                            <div
+                              className="h-full rounded-full bg-brand-700 transition-all duration-300"
+                              style={{ width: `${ocrProgress.progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <textarea
+                        id={item.id}
+                        rows={8}
+                        value={item.value}
+                        onChange={(e) => item.setter(e.target.value)}
+                        placeholder={item.placeholder}
+                        className="mt-2 w-full flex-1 resize-y rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                       />
-                    </label>
-                  </div>
-                  <textarea
-                    id="insurer-notice-input"
-                    rows={8}
-                    value={insurerNotice}
-                    onChange={(e) => setInsurerNotice(e.target.value)}
-                    placeholder="貼上理賠照會函、要求簽署同意書內容、核減或拒賠理由書（若為就醫前健檢可留空）..."
-                    className="mt-2 w-full flex-1 resize-y rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {errorMsg && (
