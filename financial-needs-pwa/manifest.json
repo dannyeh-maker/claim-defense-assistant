@@ -1,0 +1,26 @@
+{
+  "name": "財務安全需求分析",
+  "short_name": "財務安全需求分析",
+  "description": "手機優先、可完全離線使用之財務安全需求分析表單與 A4 PDF 輸出工具",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f2547",
+  "theme_color": "#0f2547",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

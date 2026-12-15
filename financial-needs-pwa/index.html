@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f2547" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="財務安全需求分析" />
+  <title>財務安全需求分析</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 頂部操作列與分頁籤（列印時完全隱藏） -->
+  <header class="app-header no-print">
+    <div class="header-top">
+      <div class="header-title-group">
+        <h1 class="app-title">財務安全需求分析</h1>
+        <span id="save-status" class="save-badge" aria-live="polite">已自動暫存</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-clear" class="btn btn-outline-danger">一鍵清空表單</button>
+        <button type="button" id="btn-print" class="btn btn-primary">一鍵輸出 PDF</button>
+      </div>
+    </div>
+    <nav class="tab-bar" role="tablist" aria-label="表單頁面切換">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-page="1">1. 封面</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="2">2. 基本資料</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="3">3. 家庭保障</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="4">4. 退休養老</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="5">5. 遺產稅</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="6">6. 需求總覽</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-page="7">7. 轉介紹</button>
+    </nav>
+  </header>
+
+  <main id="form-root" class="pages-container">
+
+    <!-- ==================== 第 1 頁：封面 ==================== -->
+    <section class="pdf-page active" id="page-1" data-page="1">
+      <div class="cover-wrapper">
+        <div class="cover-top">
+          <h2 class="cover-main-title">財務安全需求分析</h2>
+          <div class="cover-diamond" aria-hidden="true"></div>
+          <div class="cover-confidential">
+            <div class="conf-en">CONFIDENTIAL</div>
+            <div class="conf-zh">機 密 文 件</div>
+          </div>
+        </div>
+
+        <div class="cover-info-box">
+          <div class="cover-field-row">
+            <label for="p1_client_name" class="cover-label">客 戶 姓 名 ／</label>
+            <input type="text" id="p1_client_name" class="line-input cover-input" autocomplete="off" />
+          </div>
+          <div class="cover-field-row">
+            <label for="p1_advisor_name" class="cover-label">壽險規劃師姓名 ／</label>
+            <input type="text" id="p1_advisor_name" class="line-input cover-input" value="葉俊偉" autocomplete="off" />
+          </div>
+          <div class="cover-field-row cover-date-row">
+            <span class="cover-label">填 表 日 期 ／</span>
+            <div class="date-inputs">
+              <input type="text" id="p1_date_y" class="line-input date-y" inputmode="numeric" aria-label="填表年份" />
+              <span class="date-unit">年</span>
+              <input type="text" id="p1_date_m" class="line-input date-md" inputmode="numeric" aria-label="填表月份" />
+              <span class="date-unit">月</span>
+              <input type="text" id="p1_date_d" class="line-input date-md" inputmode="numeric" aria-label="填表日期" />
+              <span class="date-unit">日</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部完全去品牌化留白 -->
+        <div class="cover-bottom-spacer" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 2 頁：基本資料 ==================== -->
+    <section class="pdf-page" id="page-2" data-page="2">
+      <div class="page-banner"><span>需求分析一般基本資料</span></div>
+
+      <!-- 本人 -->
+      <div class="profile-block">
+        <h3 class="sub-heading">本人：</h3>
+        <div class="form-grid-line">
+          <div class="inline-field f-name">
+            <label for="p2_self_name">姓名：</label>
+            <input type="text" id="p2_self_name" class="line-input" />
+          </div>
+          <div class="inline-field f-gender">
+            <label for="p2_self_gender">性別：</label>
+            <input type="text" id="p2_self_gender" class="line-input" list="gender-list" />
+          </div>
+          <div class="inline-field f-birth">
+            <span class="field-lbl">出生日期：</span>
+            <input type="text" id="p2_self_by" class="line-input date-y" inputmode="numeric" placeholder="" aria-label="本人出生年" />
+            <span>年</span>
+            <input type="text" id="p2_self_bm" class="line-input date-md" inputmode="numeric" aria-label="本人出生月" />
+            <span>月</span>
+            <input type="text" id="p2_self_bd" class="line-input date-md" inputmode="numeric" aria-label="本人出生日" />
+            <span>日</span>
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-job">
+            <label for="p2_self_job">工作性質：</label>
+            <input type="text" id="p2_self_job" class="line-input" />
+          </div>
+          <div class="inline-field f-title">
+            <label for="p2_self_title">職稱：</label>
+            <input type="text" id="p2_self_title" class="line-input" />
+          </div>
+          <div class="inline-field f-company">
+            <label for="p2_self_company">公司名稱：</label>
+            <input type="text" id="p2_self_company" class="line-input" />
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-addr">
+            <label for="p2_self_addr">公司地址：</label>
+            <input type="text" id="p2_self_addr" class="line-input" />
+          </div>
+          <div class="inline-field f-tel">
+            <label for="p2_self_tel">電話：</label>
+            <input type="tel" id="p2_self_tel" class="line-input" />
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-money">
+            <label for="p2_self_income">年收入：$</label>
+            <input type="text" id="p2_self_income" class="line-input num-input" inputmode="decimal" />
+            <span class="unit">萬元/年</span>
+          </div>
+          <div class="inline-field f-money">
+            <label for="p2_self_saving">每月儲蓄：$</label>
+            <input type="text" id="p2_self_saving" class="line-input num-input" inputmode="decimal" />
+            <span class="unit">元</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 配偶 -->
+      <div class="profile-block">
+        <h3 class="sub-heading">配偶：</h3>
+        <div class="form-grid-line">
+          <div class="inline-field f-name">
+            <label for="p2_spouse_name">姓名：</label>
+            <input type="text" id="p2_spouse_name" class="line-input" />
+          </div>
+          <div class="inline-field f-gender">
+            <label for="p2_spouse_gender">性別：</label>
+            <input type="text" id="p2_spouse_gender" class="line-input" list="gender-list" />
+          </div>
+          <div class="inline-field f-birth">
+            <span class="field-lbl">出生日期：</span>
+            <input type="text" id="p2_spouse_by" class="line-input date-y" inputmode="numeric" aria-label="配偶出生年" />
+            <span>年</span>
+            <input type="text" id="p2_spouse_bm" class="line-input date-md" inputmode="numeric" aria-label="配偶出生月" />
+            <span>月</span>
+            <input type="text" id="p2_spouse_bd" class="line-input date-md" inputmode="numeric" aria-label="配偶出生日" />
+            <span>日</span>
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-job">
+            <label for="p2_spouse_job">工作性質：</label>
+            <input type="text" id="p2_spouse_job" class="line-input" />
+          </div>
+          <div class="inline-field f-title">
+            <label for="p2_spouse_title">職稱：</label>
+            <input type="text" id="p2_spouse_title" class="line-input" />
+          </div>
+          <div class="inline-field f-company">
+            <label for="p2_spouse_company">公司名稱：</label>
+            <input type="text" id="p2_spouse_company" class="line-input" />
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-addr">
+            <label for="p2_spouse_addr">公司地址：</label>
+            <input type="text" id="p2_spouse_addr" class="line-input" />
+          </div>
+          <div class="inline-field f-tel">
+            <label for="p2_spouse_tel">電話：</label>
+            <input type="tel" id="p2_spouse_tel" class="line-input" />
+          </div>
+        </div>
+        <div class="form-grid-line">
+          <div class="inline-field f-money">
+            <label for="p2_spouse_income">年收入：$</label>
+            <input type="text" id="p2_spouse_income" class="line-input num-input" inputmode="decimal" />
+            <span class="unit">萬元/年</span>
+          </div>
+          <div class="inline-field f-money">
+            <label for="p2_spouse_saving">每月儲蓄：$</label>
+            <input type="text" id="p2_spouse_saving" class="line-input num-input" inputmode="decimal" />
+            <span class="unit">元</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 手機畫面即時收支加總（列印時隱藏以維持原表單乾淨版面） -->
+      <div class="screen-summary-card no-print">
+        <div class="summary-card-head">
+          <span>家庭收支即時合計（僅供填寫參考，列印維持原表版面）</span>
+          <button type="button" class="btn-mini-reset" data-reset-group="p2-income">↻ 重新計算</button>
+        </div>
+        <div class="summary-card-grid">
+          <div class="summary-item">
+            <label for="p2_total_income">家庭年收入合計（萬元/年）</label>
+            <div class="auto-input-wrap">
+              <input type="text" id="p2_total_income" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn" data-reset="p2_total_income" title="恢復自動加總">↻</button>
+            </div>
+          </div>
+          <div class="summary-item">
+            <label for="p2_total_saving">家庭每月儲蓄合計（元/月）</label>
+            <div class="auto-input-wrap">
+              <input type="text" id="p2_total_saving" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn" data-reset="p2_total_saving" title="恢復自動加總">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 目前運用的理財方式 -->
+      <div class="invest-block">
+        <h3 class="sub-heading">目前運用的理財方式：</h3>
+        <div class="checkbox-grid">
+          <label class="chk-item"><input type="checkbox" id="p2_inv_1" /><span>活存</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_2" /><span>定存</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_3" /><span>基金（單筆）</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_4" /><span>基金（定時定額）</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_5" /><span>股票</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_6" /><span>債券</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_7" /><span>房地產</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_8" /><span>外匯</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_9" /><span>保險</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_10" /><span>公債</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_11" /><span>黃金買賣</span></label>
+          <label class="chk-item"><input type="checkbox" id="p2_inv_12" /><span>其他</span></label>
+        </div>
+      </div>
+
+      <div class="diamond-divider" aria-hidden="true"></div>
+
+      <!-- 家庭其他成員基本資料（固定 8 列） -->
+      <div class="family-table-block">
+        <h3 class="table-title">家庭其他成員基本資料：</h3>
+        <div class="table-scroll">
+          <table class="pdf-table family-table">
+            <thead>
+              <tr>
+                <th class="col-rel">稱 謂</th>
+                <th class="col-name">姓 名</th>
+                <th class="col-birth">出 生 日 期</th>
+                <th class="col-age">年 齡</th>
+                <th class="col-occ">職業／學生</th>
+                <th class="col-note">備 註</th>
+              </tr>
+            </thead>
+            <tbody id="family-tbody">
+              <!-- 由 HTML 靜態保留固定 8 列，確保離線與列印永不塌陷 -->
+              <tr>
+                <td><input type="text" id="p2_fm_1_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_1_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_1_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_1_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_1_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_1_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_1_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_1_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_2_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_2_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_2_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_2_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_2_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_2_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_2_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_2_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_3_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_3_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_3_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_3_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_3_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_3_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_3_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_3_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_4_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_4_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_4_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_4_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_4_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_4_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_4_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_4_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_5_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_5_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_5_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_5_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_5_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_5_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_5_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_5_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_6_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_6_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_6_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_6_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_6_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_6_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_6_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_6_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_7_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_7_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_7_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_7_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_7_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_7_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_7_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_7_note" class="cell-input" /></td>
+              </tr>
+              <tr>
+                <td><input type="text" id="p2_fm_8_rel" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_8_name" class="cell-input" /></td>
+                <td class="birth-cell"><input type="text" id="p2_fm_8_by" class="cell-date-y" inputmode="numeric" /><span>年</span><input type="text" id="p2_fm_8_bm" class="cell-date-md" inputmode="numeric" /><span>月</span><input type="text" id="p2_fm_8_bd" class="cell-date-md" inputmode="numeric" /><span>日</span></td>
+                <td><input type="text" id="p2_fm_8_age" class="cell-input num-input" inputmode="numeric" /></td>
+                <td><input type="text" id="p2_fm_8_occ" class="cell-input" /></td>
+                <td><input type="text" id="p2_fm_8_note" class="cell-input" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 3 頁：家庭保障 / 保護工作收入 / 重大傷病 ==================== -->
+    <section class="pdf-page" id="page-3" data-page="3">
+      <div class="page-banner-row">
+        <div class="page-banner"><span>家庭保障需求分析</span></div>
+        <button type="button" class="btn-mini-reset no-print" data-reset-group="p3">↻ 本頁重新自動計算</button>
+      </div>
+
+      <div class="analysis-grid">
+        <div class="grid-header-row">
+          <div class="col-desc section-lead">家庭保障需求</div>
+          <div class="col-val"><div class="col-sub">估計額度</div><div class="col-main">本 人</div></div>
+          <div class="col-val"><div class="col-sub">（單位：萬元）</div><div class="col-main">配 偶</div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>孝養基金（$</span><input type="text" id="p3_filial_m" class="mini-line" inputmode="decimal" /><span>元/月；保障</span><input type="text" id="p3_filial_y" class="mini-line w-xs" inputmode="decimal" /><span>年；預估淨報酬率</span><input type="text" id="p3_filial_r" class="mini-line w-xs" inputmode="decimal" /><span>%）</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_d1_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_d1_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d1_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>家用基金（$</span><input type="text" id="p3_living_m" class="mini-line" inputmode="decimal" /><span>元/月；保障</span><input type="text" id="p3_living_y" class="mini-line w-xs" inputmode="decimal" /><span>年；預估淨報酬率</span><input type="text" id="p3_living_r" class="mini-line w-xs" inputmode="decimal" /><span>%）</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_d2_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_d2_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d2_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>住宅基金（1）房貸總額 $</span><input type="text" id="p3_mort_tot" class="mini-line" inputmode="decimal" /><span>萬；剩餘年期</span><input type="text" id="p3_mort_y" class="mini-line w-xs" inputmode="decimal" /><span>年；貸 $</span><input type="text" id="p3_mort_m" class="mini-line" inputmode="decimal" /><span>元/月</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_d3_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_d3_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d3_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>（2）房租 $</span><input type="text" id="p3_rent_m" class="mini-line" inputmode="decimal" /><span>元/月；年期</span><input type="text" id="p3_rent_y" class="mini-line w-xs" inputmode="decimal" /><span>年</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_d4_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_d4_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d4_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>教育基金（規劃年期</span><input type="text" id="p3_edu_y" class="mini-line w-xs" inputmode="decimal" /><span>年）</span>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d5_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d5_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>貸款基金（貸款總額 $</span><input type="text" id="p3_loan_tot" class="mini-line" inputmode="decimal" /><span>萬；剩餘年期</span><input type="text" id="p3_loan_y" class="mini-line w-xs" inputmode="decimal" /><span>年）</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_d6_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_d6_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d6_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>最後基金</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d7_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d7_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>緊急基金</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d8_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d8_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>其他基金</span>
+            <label class="chk-inline"><input type="checkbox" id="p3_other_long" /><span>長期規劃</span></label>
+            <label class="chk-inline"><input type="checkbox" id="p3_other_short" /><span>短期規劃</span></label>
+            <input type="text" id="p3_other_y" class="mini-line w-xs" inputmode="decimal" /><span>年</span>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d9_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_d9_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>家庭保障需求合計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_demand_tot_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_demand_tot_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_demand_tot_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_demand_tot_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-subhead">減）目前已有之準備</div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>社會保險給付（勞保身故金：月投保薪資 $</span><input type="text" id="p3_labor_sal" class="mini-line w-sm" inputmode="decimal" placeholder="如45800" /><span>×</span><input type="text" id="p3_labor_mo" class="mini-line w-xs" inputmode="numeric" placeholder="35" /><span>個月；滿2年=喪葬5+遺屬30=35個月）</span>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p3_p1_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_p1_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p1_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>其他人身保險給付 ── 終身保險</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p2_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p2_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>定期保險（剩餘年期</span><input type="text" id="p3_term_y" class="mini-line w-xs" inputmode="decimal" /><span>年）</span>
+          </div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p3_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p3_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>其他已預備穩定之現金</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p4_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p3_p4_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>目前已有之準備合計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_prep_tot_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_prep_tot_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_prep_tot_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_prep_tot_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row total-row gap-row">
+          <div class="col-desc"><strong>家庭保障不足額</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_fam_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_fam_gap_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_fam_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_fam_gap_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 手機畫面左右加總：家庭保障（本人＋配偶）即時合計，列印時隱藏 -->
+      <div class="screen-summary-card no-print">
+        <div class="summary-card-head">
+          <span>家庭保障左右合計（本人＋配偶，單位：萬元）</span>
+          <button type="button" class="btn-mini-reset" data-reset-group="p3-hh">↻ 重新計算</button>
+        </div>
+        <div class="summary-card-grid">
+          <div class="summary-item">
+            <label for="p3_hh_demand">家庭總需求合計（萬）</label>
+            <div class="auto-input-wrap">
+              <input type="text" id="p3_hh_demand" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn" data-reset="p3_hh_demand" title="恢復自動加總">↻</button>
+            </div>
+          </div>
+          <div class="summary-item">
+            <label for="p3_hh_prep">家庭總準備合計（萬）</label>
+            <div class="auto-input-wrap">
+              <input type="text" id="p3_hh_prep" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn" data-reset="p3_hh_prep" title="恢復自動加總">↻</button>
+            </div>
+          </div>
+          <div class="summary-item">
+            <label for="p3_hh_gap">家庭總不足額合計（萬）</label>
+            <div class="auto-input-wrap">
+              <input type="text" id="p3_hh_gap" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn" data-reset="p3_hh_gap" title="恢復自動加總">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 保護工作收入需求分析 -->
+      <div class="page-banner sub-banner"><span>保護工作收入需求分析</span></div>
+      <div class="analysis-grid compact-grid">
+        <div class="grid-row">
+          <div class="col-desc"><span>月收入／工作所得（單位：萬元）</span></div>
+          <div class="col-val" data-person="本人"><div class="suffixed-box"><input type="text" id="p3_inc_m_s" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+          <div class="col-val" data-person="配偶"><div class="suffixed-box"><input type="text" id="p3_inc_m_p" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+        </div>
+        <div class="grid-row">
+          <div class="col-desc"><span>若發生失能狀況下，每月所需的生活基金</span></div>
+          <div class="col-val" data-person="本人"><div class="suffixed-box"><input type="text" id="p3_dis_need_s" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+          <div class="col-val" data-person="配偶"><div class="suffixed-box"><input type="text" id="p3_dis_need_p" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+        </div>
+        <div class="grid-row">
+          <div class="col-desc"><span>已購買之失能保險</span></div>
+          <div class="col-val" data-person="本人"><div class="suffixed-box"><input type="text" id="p3_dis_ins_s" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+          <div class="col-val" data-person="配偶"><div class="suffixed-box"><input type="text" id="p3_dis_ins_p" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬/月</span></div></div>
+        </div>
+        <div class="grid-row">
+          <div class="col-desc"><span>已購買之意外傷害保險</span></div>
+          <div class="col-val" data-person="本人"><div class="suffixed-box"><input type="text" id="p3_acc_ins_s" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val" data-person="配偶"><div class="suffixed-box"><input type="text" id="p3_acc_ins_p" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬</span></div></div>
+        </div>
+        <div class="grid-row">
+          <div class="col-desc"><span>其他為“失能”所做的準備基金</span></div>
+          <div class="col-val" data-person="本人"><div class="suffixed-box"><input type="text" id="p3_dis_other_s" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬</span></div></div>
+          <div class="col-val" data-person="配偶"><div class="suffixed-box"><input type="text" id="p3_dis_other_p" class="box-input num-input" inputmode="decimal" placeholder="萬" /><span class="box-suffix">萬</span></div></div>
+        </div>
+        <div class="grid-row total-row gap-row">
+          <div class="col-desc"><strong>失能保障不足額</strong></div>
+          <div class="col-val" data-person="本人">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_dis_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/月</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_dis_gap_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val" data-person="配偶">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p3_dis_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/月</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p3_dis_gap_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 重大傷病需求分析 -->
+      <div class="page-banner sub-banner"><span>重大傷病需求分析</span></div>
+      <div class="ci-grid">
+        <div class="ci-row">
+          <div class="ci-label">個人醫療水準需求</div>
+          <div class="ci-fields ci-split">
+            <label>（往來醫院 <input type="text" id="p3_ci_hosp" class="box-input ci-inline-box" /></label>
+            <div class="ward-group">
+              <span>病房水準</span>
+              <select id="p3_ci_ward_type" class="inline-select ward-select" aria-label="病房等級">
+                <option value="">單人／雙人／健保</option>
+                <option value="單人">單人</option>
+                <option value="雙人">雙人</option>
+                <option value="健保">健保</option>
+              </select>
+              <div class="suffixed-box ward-amt-box">
+                <input type="text" id="p3_ci_ward" class="box-input num-input" inputmode="decimal" />
+                <span class="box-suffix">元/日</span>
+              </div>
+              <span>）</span>
+            </div>
+          </div>
+        </div>
+        <div class="ci-row">
+          <div class="ci-label">家庭醫療水準需求</div>
+          <div class="ci-fields ci-split">
+            <label>配偶 <input type="text" id="p3_ci_spouse" class="box-input ci-inline-box" /></label>
+            <label>子女 <input type="text" id="p3_ci_child" class="box-input ci-inline-box" /></label>
+          </div>
+        </div>
+        <div class="ci-row">
+          <div class="ci-label">已購買之重大疾病保險</div>
+          <div class="ci-fields">
+            <input type="text" id="p3_ci_ins" class="box-input num-input ci-med-box" inputmode="decimal" />
+            <span class="unit">萬</span>
+          </div>
+        </div>
+        <div class="ci-row">
+          <div class="ci-label">是否有其他之醫療補助計劃（或保險）</div>
+          <div class="ci-fields">
+            <input type="text" id="p3_ci_other" class="box-input ci-full-box" />
+          </div>
+        </div>
+        <div class="ci-row">
+          <div class="ci-label"><strong>醫療水準需求不足部份</strong></div>
+          <div class="ci-fields">
+            <input type="text" id="p3_ci_gap" class="box-input ci-full-box" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 4 頁：退休養老需求分析 ==================== -->
+    <section class="pdf-page" id="page-4" data-page="4">
+      <div class="page-banner-row">
+        <div class="page-banner"><span>退休養老需求分析</span></div>
+        <button type="button" class="btn-mini-reset no-print" data-reset-group="p4">↻ 本頁重新自動計算</button>
+      </div>
+
+      <!-- 手機畫面輔助參數（列印時隱藏）：若未填第 2 頁生日，可於此輸入目前年齡或距退休年數 -->
+      <div class="screen-helper-bar no-print">
+        <div class="helper-title">複利年數輔助（自動依第 2 頁出生年計算，亦可手動輸入目前年齡）</div>
+        <div class="helper-inputs">
+          <label>本人目前年齡 <input type="text" id="p4_cur_age_s" class="mini-box num-input" inputmode="numeric" data-auto="true" /> 歲</label>
+          <label>配偶目前年齡 <input type="text" id="p4_cur_age_p" class="mini-box num-input" inputmode="numeric" data-auto="true" /> 歲</label>
+        </div>
+      </div>
+
+      <div class="analysis-grid p4-grid">
+        <div class="grid-header-row">
+          <div class="col-desc section-lead">目前所需退休養老基金</div>
+          <div class="col-val"><div class="col-sub">估計額度</div><div class="col-main">本 人</div></div>
+          <div class="col-val"><div class="col-sub">（單位：萬元）</div><div class="col-main">配 偶</div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>預計退休年齡</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_ret_age_s" class="box-input num-input" inputmode="numeric" /><span class="box-suffix">歲</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_ret_age_p" class="box-input num-input" inputmode="numeric" /><span class="box-suffix">歲</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>退休後維持基本生活水準之預估費用</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_basic_yr_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_basic_yr_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>預估通貨膨脹率</span><input type="text" id="p4_basic_inf" class="mini-line w-xs" inputmode="decimal" /><span>%，計算複利終值</span><input type="text" id="p4_basic_fv_fac" class="mini-line w-sm" inputmode="decimal" data-auto="true" />
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p4_basic_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/年</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_basic_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p4_basic_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/年</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_basic_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row note-param-row">
+          <div class="col-desc full-span">
+            <span>（預計準備</span><input type="text" id="p4_basic_term" class="mini-line w-xs" inputmode="decimal" /><span>年期，預估淨報酬率</span><input type="text" id="p4_basic_rate" class="mini-line w-xs" inputmode="decimal" /><span>%，年金現值</span><input type="text" id="p4_basic_pv_fac" class="mini-line w-sm" inputmode="decimal" data-auto="true" /><span>）</span>
+          </div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>退休時基本生活需求小計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_basic_sub_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_basic_sub_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_basic_sub_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_basic_sub_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc"><span>退休後維持優質生活費用之預估費用</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_qual_yr_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_qual_yr_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc">
+            <span>預估通貨膨脹率</span><input type="text" id="p4_qual_inf" class="mini-line w-xs" inputmode="decimal" /><span>%，計算複利終值</span><input type="text" id="p4_qual_fv_fac" class="mini-line w-sm" inputmode="decimal" data-auto="true" />
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p4_qual_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/年</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_qual_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="suffixed-box auto-input-wrap">
+              <input type="text" id="p4_qual_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬/年</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_qual_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row note-param-row">
+          <div class="col-desc full-span">
+            <span>（預計準備</span><input type="text" id="p4_qual_term" class="mini-line w-xs" inputmode="decimal" /><span>年期，預估淨報酬率</span><input type="text" id="p4_qual_rate" class="mini-line w-xs" inputmode="decimal" /><span>%，年金現值</span><input type="text" id="p4_qual_pv_fac" class="mini-line w-sm" inputmode="decimal" data-auto="true" /><span>）</span>
+          </div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>退休後優質的生活費用小計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_qual_sub_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_qual_sub_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_qual_sub_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_qual_sub_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>所需退休養老基金總額</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_need_tot_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_need_tot_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_need_tot_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_need_tot_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-subhead">減）目前己備退休養老基金</div>
+        <div class="grid-cat-label">低風險資產</div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>目前已準備之退休專戶儲蓄金</span></div>
+          <div class="col-val"><input type="text" id="p4_lr_sav_s" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_lr_sav_p" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>預估投資報酬率</span><input type="text" id="p4_lr_sav_r" class="mini-line w-xs" inputmode="decimal" /><span>%，計算複利終值</span>
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_lr_sav_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_lr_sav_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_lr_sav_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_lr_sav_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>社會保險退休給付……一次退（未達年金給付者）</span></div>
+          <div class="col-val"><input type="text" id="p4_lr_soc_lump_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_lr_soc_lump_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>（例：勞保、公保）年金給付（符合年金給付條件者）</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_lr_soc_ann_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_lr_soc_ann_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>公司退休金……一次退（未達年金給付者）</span></div>
+          <div class="col-val"><input type="text" id="p4_lr_co_lump_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_lr_co_lump_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>（例：勞退新制或舊制）年金給付（符合年金給付條件者）</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_lr_co_ann_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_lr_co_ann_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>商業退休保險</span></div>
+          <div class="col-val"><input type="text" id="p4_lr_ins_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_lr_ins_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>其他</span></div>
+          <div class="col-val"><input type="text" id="p4_lr_other_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_lr_other_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc indent-desc"><strong>低風險資產小計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_lr_sub_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_lr_sub_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_lr_sub_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_lr_sub_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-cat-label">變動性資產</div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>股票</span></div>
+          <div class="col-val"><input type="text" id="p4_va_stk_s" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_va_stk_p" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>預估投資報酬率</span><input type="text" id="p4_va_stk_r" class="mini-line w-xs" inputmode="decimal" /><span>%，計算複利終值</span><input type="text" id="p4_va_stk_fac" class="mini-line w-xs" inputmode="decimal" data-auto="true" />
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_stk_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_stk_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_stk_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_stk_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>共同基金（定時定額）</span></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_va_fund_s" class="box-input box-dashed num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+          <div class="col-val"><div class="suffixed-box"><input type="text" id="p4_va_fund_p" class="box-input box-dashed num-input" inputmode="decimal" /><span class="box-suffix">萬/年</span></div></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>預估投資報酬率</span><input type="text" id="p4_va_fund_r" class="mini-line w-xs" inputmode="decimal" /><span>%，計算年金終值</span><input type="text" id="p4_va_fund_fac" class="mini-line w-xs" inputmode="decimal" data-auto="true" />
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_fund_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_fund_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_fund_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_fund_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>其他有價證券資產</span></div>
+          <div class="col-val"><input type="text" id="p4_va_sec_s" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_va_sec_p" class="box-input box-dashed num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc">
+            <span>預估投資報酬率</span><input type="text" id="p4_va_sec_r" class="mini-line w-xs" inputmode="decimal" /><span>%，計算複利終值</span><input type="text" id="p4_va_sec_fac" class="mini-line w-xs" inputmode="decimal" data-auto="true" />
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_sec_fv_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_sec_fv_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="auto-input-wrap">
+              <input type="text" id="p4_va_sec_fv_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_sec_fv_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>投資型保險</span></div>
+          <div class="col-val"><input type="text" id="p4_va_inv_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_va_inv_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row">
+          <div class="col-desc indent-desc"><span>其他資產</span></div>
+          <div class="col-val"><input type="text" id="p4_va_other_s" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+          <div class="col-val"><input type="text" id="p4_va_other_p" class="box-input num-input" inputmode="decimal" placeholder="萬元" /></div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc indent-desc"><strong>變動性資產小計</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_va_sub_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_sub_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_va_sub_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_va_sub_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row total-row">
+          <div class="col-desc"><strong>已備退休養老基金總額</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_prep_tot_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_prep_tot_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_prep_tot_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_prep_tot_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-row total-row gap-row">
+          <div class="col-desc"><strong>退休養老不足額度</strong></div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_ret_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_ret_gap_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+          <div class="col-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p4_ret_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p4_ret_gap_p" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p4-footer-note">
+        <span>（基本生活缺口</span><input type="text" id="p4_gap_basic" class="mini-line w-sm" inputmode="decimal" /><span>萬，優質生活缺口</span><input type="text" id="p4_gap_qual" class="mini-line w-sm" inputmode="decimal" /><span>萬）或（基本生活：</span><input type="text" id="p4_gap_basic_m" class="mini-line w-sm" inputmode="decimal" /><span>/月，優質生活：</span><input type="text" id="p4_gap_qual_m" class="mini-line w-sm" inputmode="decimal" /><span>/月）</span>
+      </div>
+    </section>
+
+    <!-- ==================== 第 5 頁：遺產稅需求分析 ==================== -->
+    <section class="pdf-page" id="page-5" data-page="5">
+      <div class="page-banner-row">
+        <div class="page-banner"><span>遺產稅需求分析</span></div>
+        <button type="button" class="btn-mini-reset no-print" data-reset-group="p5">↻ 本頁重新自動計算</button>
+      </div>
+
+      <!-- 稅制切換開關（列印時隱藏） -->
+      <div class="tax-switch-bar no-print">
+        <span class="tax-switch-title">遺產稅制參數：</span>
+        <div class="segmented-control" role="radiogroup" aria-label="遺產稅制切換">
+          <button type="button" id="btn-tax-current" class="seg-btn active" data-regime="current">現行遺產稅制（1,333萬／累進10%~20%）</button>
+          <button type="button" id="btn-tax-legacy" class="seg-btn" data-regime="legacy">原 PDF 舊制（1,200萬／單一10%）</button>
+        </div>
+      </div>
+
+      <div class="estate-unit-header">
+        <div>（單位：萬元）</div>
+        <div><strong>請依實際狀況計算</strong></div>
+      </div>
+
+      <div class="estate-grid">
+        <div class="estate-row">
+          <div class="e-label"><strong>遺產總額</strong></div>
+          <div class="e-param"></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_gross" class="box-input num-input" inputmode="decimal" />
+              <span class="box-suffix">萬</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label"><strong>一）免稅額</strong></div>
+          <div class="e-param"><span id="lbl_p5_exempt">1,333 萬</span></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_exempt" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_exempt" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-subhead">二）扣除額</div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">配偶</div>
+          <div class="e-param">
+            <span id="lbl_p5_spouse">553 萬</span> ×（
+            <select id="p5_spouse_has" class="inline-select" aria-label="是否有配偶">
+              <option value="">有 , 無</option>
+              <option value="1">有</option>
+              <option value="0">無</option>
+            </select>）
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_spouse" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_spouse" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e" id="lbl_p5_adult_title">直系血親卑親屬、受扶養兄弟姊妹（每人）</div>
+          <div class="e-param">
+            <span id="lbl_p5_adult">56 萬</span> ×（<input type="text" id="p5_cnt_adult" class="mini-line w-xs" inputmode="numeric" />）人
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_adult" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_adult" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">父母（每人）</div>
+          <div class="e-param">
+            <span id="lbl_p5_parent">138 萬</span> ×（<input type="text" id="p5_cnt_parent" class="mini-line w-xs" inputmode="numeric" />）人
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_parent" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_parent" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">祖父母（每人）</div>
+          <div class="e-param">
+            <span id="lbl_p5_grand">56 萬</span> ×（<input type="text" id="p5_cnt_grand" class="mini-line w-xs" inputmode="numeric" />）人
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_grand" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_grand" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e" id="lbl_p5_minor_c_title">未成年子女（每年可加扣）</div>
+          <div class="e-param">
+            <span id="lbl_p5_minor_c">56 萬</span> ×（<input type="text" id="p5_cnt_minor_c" class="mini-line w-xs" inputmode="numeric" />）年
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_minor_c" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_minor_c" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e" id="lbl_p5_minor_s_title">受扶養未成年兄弟姊妹（每年可加扣）</div>
+          <div class="e-param">
+            <span id="lbl_p5_minor_s">56 萬</span> ×（<input type="text" id="p5_cnt_minor_s" class="mini-line w-xs" inputmode="numeric" />）年
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_minor_s" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_minor_s" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">身心障礙扣除額</div>
+          <div class="e-param">
+            <span id="lbl_p5_disab">693 萬</span> ×（<input type="text" id="p5_cnt_disab" class="mini-line w-xs" inputmode="numeric" />）人
+          </div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_disab" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_disab" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">喪葬費用</div>
+          <div class="e-param"><span id="lbl_p5_funeral">138 萬</span></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_funeral" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_funeral" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">稅捐、罰鍰、罰金、未償債務</div>
+          <div class="e-param"></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_debt" class="box-input num-input" inputmode="decimal" />
+              <span class="box-suffix">萬</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">執行遺囑與管理遺產之直接必要費用</div>
+          <div class="e-param"></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_exec" class="box-input num-input" inputmode="decimal" />
+              <span class="box-suffix">萬</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row">
+          <div class="e-label indent-e">其他</div>
+          <div class="e-param"></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_other" class="box-input num-input" inputmode="decimal" />
+              <span class="box-suffix">萬</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row total-row">
+          <div class="e-label"></div>
+          <div class="e-param right-align"><strong>（免稅額＋扣除額）總計</strong></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_ded_total" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_ded_total" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="estate-row total-row">
+          <div class="e-label e-wide"><strong>遺產淨額【遺產總額－（免稅額＋扣除額）】</strong></div>
+          <div class="e-val">
+            <div class="prefixed-box suffixed-box auto-input-wrap">
+              <span class="box-prefix">$</span>
+              <input type="text" id="p5_net_estate" class="box-input num-input" inputmode="decimal" data-auto="true" />
+              <span class="box-suffix">萬</span>
+              <button type="button" class="recalc-btn no-print" data-reset="p5_net_estate" title="重新自動計算">↻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 計算公式框 -->
+      <div class="tax-formula-box">
+        <div class="formula-line">
+          <span>◆ 計算公式：</span>
+          <span id="lbl_p5_formula">遺產淨額 × 累進稅率（10%／15%／20%）－ 累進差額 ＝ 應納之遺產稅額</span>
+        </div>
+        <div class="formula-calc-line">
+          <span>遺產淨額</span>
+          <input type="text" id="p5_formula_net" class="mini-line w-md num-input" inputmode="decimal" data-auto="true" />
+          <span>萬</span>
+          <span id="lbl_p5_rate_display">（適用稅率／級距計算）</span>
+          <span>＝ $</span>
+          <span class="auto-input-wrap inline-auto">
+            <input type="text" id="p5_tax_due" class="mini-line w-md num-input" inputmode="decimal" data-auto="true" />
+            <button type="button" class="recalc-btn no-print" data-reset="p5_tax_due" title="重新自動計算">↻</button>
+          </span>
+          <span>萬</span>
+        </div>
+      </div>
+
+      <!-- 目前已有之規劃 -->
+      <div class="estate-plan-block">
+        <div class="estate-plan-header">
+          <label for="p5_plan_note1">目前已有之規劃：</label>
+          <div class="plan-amt-wrap">
+            <label for="p5_plan_amt">已規劃額度 $</label>
+            <input type="text" id="p5_plan_amt" class="mini-line w-md num-input" inputmode="decimal" />
+            <span>萬</span>
+          </div>
+        </div>
+        <input type="text" id="p5_plan_note1" class="full-line-input" />
+        <input type="text" id="p5_plan_note2" class="full-line-input" />
+      </div>
+
+      <div class="estate-gap-row">
+        <strong>遺產稅規劃不足額</strong>
+        <div class="e-val">
+          <div class="prefixed-box suffixed-box auto-input-wrap">
+            <span class="box-prefix">$</span>
+            <input type="text" id="p5_tax_gap" class="box-input num-input" inputmode="decimal" data-auto="true" />
+            <span class="box-suffix">萬</span>
+            <button type="button" class="recalc-btn no-print" data-reset="p5_tax_gap" title="重新自動計算">↻</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="memo-box">
+        <label for="p5_memo" class="memo-label">備註：</label>
+        <textarea id="p5_memo" class="memo-textarea" rows="4"></textarea>
+      </div>
+
+      <div class="legal-footnote" id="lbl_p5_legal">
+        依據現行《遺產及贈與稅法》規定（免稅額 1,333 萬元，課稅級距 5,621 萬以下 10%、5,621 萬～1 億 1,242 萬 15%、超過 1 億 1,242 萬 20%）
+      </div>
+    </section>
+
+    <!-- ==================== 第 6 頁：財務安全規劃需求分析總覽 ==================== -->
+    <section class="pdf-page" id="page-6" data-page="6">
+      <div class="page-banner-row">
+        <div class="page-banner"><span>財務安全規劃需求分析總覽</span></div>
+        <button type="button" class="btn-mini-reset no-print" data-reset-group="p6">↻ 重新帶入第 3～5 頁數據</button>
+      </div>
+
+      <div class="priority-block">
+        <h3 class="sub-heading">最關心及重要的財務安全需求項目優先順序為：</h3>
+        <div class="priority-columns">
+          <div class="priority-col">
+            <div class="priority-col-head">本 人</div>
+            <div class="priority-row"><span class="p-num">1</span><input type="text" id="p6_pri_s1" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">2</span><input type="text" id="p6_pri_s2" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">3</span><input type="text" id="p6_pri_s3" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">4</span><input type="text" id="p6_pri_s4" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">5</span><input type="text" id="p6_pri_s5" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">6</span><input type="text" id="p6_pri_s6" class="line-input" list="priority-list" /></div>
+          </div>
+          <div class="priority-col">
+            <div class="priority-col-head">配 偶</div>
+            <div class="priority-row"><span class="p-num">1</span><input type="text" id="p6_pri_p1" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">2</span><input type="text" id="p6_pri_p2" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">3</span><input type="text" id="p6_pri_p3" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">4</span><input type="text" id="p6_pri_p4" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">5</span><input type="text" id="p6_pri_p5" class="line-input" list="priority-list" /></div>
+            <div class="priority-row"><span class="p-num">6</span><input type="text" id="p6_pri_p6" class="line-input" list="priority-list" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="diamond-divider" aria-hidden="true"></div>
+
+      <div class="overview-result-block">
+        <div class="overview-unit">（單位：萬元）</div>
+        <div class="table-scroll">
+          <table class="overview-table">
+            <thead>
+              <tr>
+                <th rowspan="2" class="ov-item-col">需求額度分析結果：</th>
+                <th colspan="2" class="ov-person-head">本 人</th>
+                <th colspan="2" class="ov-person-head">配 偶</th>
+              </tr>
+              <tr>
+                <th>已準備</th>
+                <th>不足額度</th>
+                <th>已準備</th>
+                <th>不足額度</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="ov-label">家庭保障</td>
+                <td data-label="本人 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_fam_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_fam_prep_s" title="重新帶入">↻</button></div></td>
+                <td data-label="本人 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_fam_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_fam_gap_s" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_fam_prep_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_fam_prep_p" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_fam_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_fam_gap_p" title="重新帶入">↻</button></div></td>
+              </tr>
+              <tr>
+                <td class="ov-label">保護工作收入</td>
+                <td data-label="本人 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_inc_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬/月</span><button type="button" class="recalc-btn no-print" data-reset="p6_inc_prep_s" title="重新帶入">↻</button></div></td>
+                <td data-label="本人 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_inc_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬/月</span><button type="button" class="recalc-btn no-print" data-reset="p6_inc_gap_s" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_inc_prep_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬/月</span><button type="button" class="recalc-btn no-print" data-reset="p6_inc_prep_p" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_inc_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬/月</span><button type="button" class="recalc-btn no-print" data-reset="p6_inc_gap_p" title="重新帶入">↻</button></div></td>
+              </tr>
+              <tr>
+                <td class="ov-label">重大傷病支出</td>
+                <td data-label="本人 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ci_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ci_prep_s" title="重新帶入">↻</button></div></td>
+                <td data-label="本人 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ci_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ci_gap_s" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 已準備"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_ci_prep_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+                <td data-label="配偶 不足額度"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_ci_gap_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+              </tr>
+              <tr>
+                <td class="ov-label">退休養老計劃</td>
+                <td data-label="本人 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ret_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ret_prep_s" title="重新帶入">↻</button></div></td>
+                <td data-label="本人 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ret_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ret_gap_s" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ret_prep_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ret_prep_p" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_ret_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_ret_gap_p" title="重新帶入">↻</button></div></td>
+              </tr>
+              <tr>
+                <td class="ov-label">節稅</td>
+                <td data-label="本人 已準備"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tax_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tax_prep_s" title="重新帶入">↻</button></div></td>
+                <td data-label="本人 不足額度"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tax_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tax_gap_s" title="重新帶入">↻</button></div></td>
+                <td data-label="配偶 已準備"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_tax_prep_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+                <td data-label="配偶 不足額度"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_tax_gap_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+              </tr>
+              <tr class="ov-total-row">
+                <td class="ov-label"><strong>合計</strong></td>
+                <td data-label="本人 已準備合計"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tot_prep_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tot_prep_s" title="重新計算">↻</button></div></td>
+                <td data-label="本人 不足合計"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tot_gap_s" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tot_gap_s" title="重新計算">↻</button></div></td>
+                <td data-label="配偶 已準備合計"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tot_prep_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tot_prep_p" title="重新計算">↻</button></div></td>
+                <td data-label="配偶 不足合計"><div class="prefixed-box suffixed-box auto-input-wrap"><span class="box-prefix">$</span><input type="text" id="p6_tot_gap_p" class="box-input num-input" inputmode="decimal" data-auto="true" /><span class="box-suffix">萬</span><button type="button" class="recalc-btn no-print" data-reset="p6_tot_gap_p" title="重新計算">↻</button></div></td>
+              </tr>
+              <tr class="ov-budget-row">
+                <td class="ov-label"><strong>解決方案預算</strong></td>
+                <td class="ov-dots"></td>
+                <td data-label="本人 預算"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_budget_s" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+                <td class="ov-dots"></td>
+                <td data-label="配偶 預算"><div class="prefixed-box suffixed-box"><span class="box-prefix">$</span><input type="text" id="p6_budget_p" class="box-input num-input" inputmode="decimal" /><span class="box-suffix">萬</span></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 手機畫面左右加總：需求總覽（本人＋配偶）家庭合計，列印時隱藏 -->
+        <div class="screen-summary-card no-print">
+          <div class="summary-card-head">
+            <span>全家庭左右合計（本人＋配偶，單位：萬元）</span>
+            <button type="button" class="btn-mini-reset" data-reset-group="p6-hh">↻ 重新計算</button>
+          </div>
+          <div class="summary-card-grid">
+            <div class="summary-item">
+              <label for="p6_hh_prep">家庭已準備總計（萬）</label>
+              <div class="auto-input-wrap">
+                <input type="text" id="p6_hh_prep" class="box-input num-input" inputmode="decimal" data-auto="true" />
+                <button type="button" class="recalc-btn" data-reset="p6_hh_prep" title="恢復自動加總">↻</button>
+              </div>
+            </div>
+            <div class="summary-item">
+              <label for="p6_hh_gap">家庭不足額度總計（萬）</label>
+              <div class="auto-input-wrap">
+                <input type="text" id="p6_hh_gap" class="box-input num-input" inputmode="decimal" data-auto="true" />
+                <button type="button" class="recalc-btn" data-reset="p6_hh_gap" title="恢復自動加總">↻</button>
+              </div>
+            </div>
+            <div class="summary-item">
+              <label for="p6_hh_budget">家庭解決方案預算合計（萬）</label>
+              <div class="auto-input-wrap">
+                <input type="text" id="p6_hh_budget" class="box-input num-input" inputmode="decimal" data-auto="true" />
+                <button type="button" class="recalc-btn" data-reset="p6_hh_budget" title="恢復自動加總">↻</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="memo-box p6-memo">
+        <label for="p6_notes" class="memo-label">其他重要事項記錄：（例如：家族病史，或對家庭的期望……）</label>
+        <textarea id="p6_notes" class="memo-textarea" rows="8"></textarea>
+      </div>
+    </section>
+
+    <!-- ==================== 第 7 頁：轉介紹名單（固定 4 組） ==================== -->
+    <section class="pdf-page last-page" id="page-7" data-page="7">
+      <div class="page-banner"><span>請幫助您所關心的人</span></div>
+      <p class="referral-intro">
+        如果這份財務安全規劃需求分析系統對您有幫助，您一定也希望與您所關心的人一起分享。您只要給予簡單的資料與推薦，他們就會和您一樣獲得專業的服務。請您告訴我……
+      </p>
+
+      <div class="referral-list">
+        <!-- 組別 1 -->
+        <table class="pdf-table referral-card">
+          <thead><tr><th colspan="6">您 關 心 的 人</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="ref-lbl">姓 名</td>
+              <td class="ref-val"><input type="text" id="p7_r1_name" class="cell-input" /></td>
+              <td class="ref-lbl">性 別</td>
+              <td class="ref-val-sm"><input type="text" id="p7_r1_gender" class="cell-input" list="gender-list" /></td>
+              <td class="ref-lbl">與您的關係</td>
+              <td class="ref-val"><input type="text" id="p7_r1_rel" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">職業／職稱</td>
+              <td colspan="2"><input type="text" id="p7_r1_job" class="cell-input" /></td>
+              <td class="ref-lbl">公司名稱</td>
+              <td colspan="2"><input type="text" id="p7_r1_co" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡電話</td>
+              <td colspan="2" class="ref-tel-cell">
+                <span>(O)</span><input type="tel" id="p7_r1_telo" class="cell-input" />
+                <span>(H)</span><input type="tel" id="p7_r1_telh" class="cell-input" />
+              </td>
+              <td class="ref-lbl">行動電話</td>
+              <td colspan="2"><input type="tel" id="p7_r1_mobile" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡地址</td>
+              <td colspan="5"><input type="text" id="p7_r1_addr" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">何時聯絡較方便</td>
+              <td colspan="2"><input type="text" id="p7_r1_time" class="cell-input" /></td>
+              <td class="ref-lbl">其 他</td>
+              <td colspan="2"><input type="text" id="p7_r1_other" class="cell-input" /></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 組別 2 -->
+        <table class="pdf-table referral-card">
+          <thead><tr><th colspan="6">您 關 心 的 人</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="ref-lbl">姓 名</td>
+              <td class="ref-val"><input type="text" id="p7_r2_name" class="cell-input" /></td>
+              <td class="ref-lbl">性 別</td>
+              <td class="ref-val-sm"><input type="text" id="p7_r2_gender" class="cell-input" list="gender-list" /></td>
+              <td class="ref-lbl">與您的關係</td>
+              <td class="ref-val"><input type="text" id="p7_r2_rel" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">職業／職稱</td>
+              <td colspan="2"><input type="text" id="p7_r2_job" class="cell-input" /></td>
+              <td class="ref-lbl">公司名稱</td>
+              <td colspan="2"><input type="text" id="p7_r2_co" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡電話</td>
+              <td colspan="2" class="ref-tel-cell">
+                <span>(O)</span><input type="tel" id="p7_r2_telo" class="cell-input" />
+                <span>(H)</span><input type="tel" id="p7_r2_telh" class="cell-input" />
+              </td>
+              <td class="ref-lbl">行動電話</td>
+              <td colspan="2"><input type="tel" id="p7_r2_mobile" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡地址</td>
+              <td colspan="5"><input type="text" id="p7_r2_addr" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">何時聯絡較方便</td>
+              <td colspan="2"><input type="text" id="p7_r2_time" class="cell-input" /></td>
+              <td class="ref-lbl">其 他</td>
+              <td colspan="2"><input type="text" id="p7_r2_other" class="cell-input" /></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 組別 3 -->
+        <table class="pdf-table referral-card">
+          <thead><tr><th colspan="6">您 關 心 的 人</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="ref-lbl">姓 名</td>
+              <td class="ref-val"><input type="text" id="p7_r3_name" class="cell-input" /></td>
+              <td class="ref-lbl">性 別</td>
+              <td class="ref-val-sm"><input type="text" id="p7_r3_gender" class="cell-input" list="gender-list" /></td>
+              <td class="ref-lbl">與您的關係</td>
+              <td class="ref-val"><input type="text" id="p7_r3_rel" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">職業／職稱</td>
+              <td colspan="2"><input type="text" id="p7_r3_job" class="cell-input" /></td>
+              <td class="ref-lbl">公司名稱</td>
+              <td colspan="2"><input type="text" id="p7_r3_co" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡電話</td>
+              <td colspan="2" class="ref-tel-cell">
+                <span>(O)</span><input type="tel" id="p7_r3_telo" class="cell-input" />
+                <span>(H)</span><input type="tel" id="p7_r3_telh" class="cell-input" />
+              </td>
+              <td class="ref-lbl">行動電話</td>
+              <td colspan="2"><input type="tel" id="p7_r3_mobile" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡地址</td>
+              <td colspan="5"><input type="text" id="p7_r3_addr" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">何時聯絡較方便</td>
+              <td colspan="2"><input type="text" id="p7_r3_time" class="cell-input" /></td>
+              <td class="ref-lbl">其 他</td>
+              <td colspan="2"><input type="text" id="p7_r3_other" class="cell-input" /></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 組別 4 -->
+        <table class="pdf-table referral-card">
+          <thead><tr><th colspan="6">您 關 心 的 人</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="ref-lbl">姓 名</td>
+              <td class="ref-val"><input type="text" id="p7_r4_name" class="cell-input" /></td>
+              <td class="ref-lbl">性 別</td>
+              <td class="ref-val-sm"><input type="text" id="p7_r4_gender" class="cell-input" list="gender-list" /></td>
+              <td class="ref-lbl">與您的關係</td>
+              <td class="ref-val"><input type="text" id="p7_r4_rel" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">職業／職稱</td>
+              <td colspan="2"><input type="text" id="p7_r4_job" class="cell-input" /></td>
+              <td class="ref-lbl">公司名稱</td>
+              <td colspan="2"><input type="text" id="p7_r4_co" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡電話</td>
+              <td colspan="2" class="ref-tel-cell">
+                <span>(O)</span><input type="tel" id="p7_r4_telo" class="cell-input" />
+                <span>(H)</span><input type="tel" id="p7_r4_telh" class="cell-input" />
+              </td>
+              <td class="ref-lbl">行動電話</td>
+              <td colspan="2"><input type="tel" id="p7_r4_mobile" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">聯絡地址</td>
+              <td colspan="5"><input type="text" id="p7_r4_addr" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <td class="ref-lbl">何時聯絡較方便</td>
+              <td colspan="2"><input type="text" id="p7_r4_time" class="cell-input" /></td>
+              <td class="ref-lbl">其 他</td>
+              <td colspan="2"><input type="text" id="p7_r4_other" class="cell-input" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 底部步驟切換列（列印時隱藏） -->
+  <footer class="step-footer no-print">
+    <button type="button" id="btn-prev" class="btn btn-step" disabled>← 上一頁</button>
+    <span id="page-indicator" class="page-indicator">第 1 / 7 頁</span>
+    <button type="button" id="btn-next" class="btn btn-step">下一頁 →</button>
+  </footer>
+
+  <!-- 快速選單提示 -->
+  <datalist id="gender-list">
+    <option value="男"></option>
+    <option value="女"></option>
+  </datalist>
+  <datalist id="priority-list">
+    <option value="家庭保障"></option>
+    <option value="保護工作收入"></option>
+    <option value="重大傷病支出"></option>
+    <option value="退休養老計劃"></option>
+    <option value="節稅規劃"></option>
+    <option value="子女教育基金"></option>
+  </datalist>
+
+  <script src="./app.js"></script>
+</body>
+</html>
