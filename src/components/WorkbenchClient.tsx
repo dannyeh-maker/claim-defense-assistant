@@ -31,24 +31,128 @@ const SCENARIO_OPTIONS: Array<{
   label: string;
   desc: string;
   icon: typeof Stethoscope;
+  uploadGuideTitle: string;
+  uploadGuideTip: string;
+  submitLabel: string;
+  fields: {
+    policyClause: {
+      label: string;
+      badge: string;
+      badgeTone: "required" | "recommended" | "optional";
+      placeholder: string;
+    };
+    medicalDocs: {
+      label: string;
+      badge: string;
+      badgeTone: "required" | "recommended" | "optional";
+      placeholder: string;
+    };
+    insurerNotice: {
+      label: string;
+      badge: string;
+      badgeTone: "required" | "recommended" | "optional";
+      placeholder: string;
+    };
+  };
 }> = [
   {
     id: "pre_visit",
     label: "【就醫／開單前健檢】",
     desc: "事前核對條款與 2-2-7 限制，降低自費後拒賠風險",
     icon: Stethoscope,
+    uploadGuideTitle: "目前情境：【就醫／開單前健檢】建議準備文件",
+    uploadGuideTip:
+      "建議優先拍照或貼上「1. 保單條款（手術／門診／2-2-7）」與「2. 醫師建議療程或自費估價單」；尚未送件因此第 3 欄可留空。",
+    submitLabel: "啟動【就醫／開單前】風險健檢與確認話稿",
+    fields: {
+      policyClause: {
+        label: "1. 保單條款（事前必查・優先拆解）",
+        badge: "優先提供",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上您的醫療險／手術險／防癌險條款（特別確認是否限住院、有無健保 2-2-7 手術篇限制或除外責任）。若未取得可留空...",
+      },
+      medicalDocs: {
+        label: "2. 預計療程／自費項目／初步診斷",
+        badge: "優先提供",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上醫師建議的手術／雷射／放療／自費醫材說明單或門診初步診斷（例如：應力性尿失禁擬做陰道雷射或吊帶手術）...",
+      },
+      insurerNotice: {
+        label: "3. 業務員／客服事前回覆（選填）",
+        badge: "選填可留空",
+        badgeTone: "optional",
+        placeholder:
+          "（本情境可留空）若業務員或客服已有初步口頭／LINE 回覆，可貼上或截圖掃描供系統一併檢核...",
+      },
+    },
   },
   {
     id: "inquiry_consent",
     label: "【收到照會／要求簽同意書】",
     desc: "檢視照會補件與同意書放棄未來給付之紅線陷阱",
     icon: ClipboardCheck,
+    uploadGuideTitle: "目前情境：【收到照會／要求簽同意書】建議準備文件",
+    uploadGuideTip:
+      "請務必拍照或貼上「3. 照會函與同意書全文（檢查有無放棄未來同類給付條款）」及「2. 診斷書與收據明細」，並附上保單條款核對協議空間。",
+    submitLabel: "啟動【照會／同意書】紅線健檢與談判話稿",
+    fields: {
+      policyClause: {
+        label: "1. 保單條款（核對協議與雜費限額）",
+        badge: "建議提供",
+        badgeTone: "recommended",
+        placeholder:
+          "拍照掃描或貼上住院醫療險／手術險條款，供系統核對「程度相當」協議條款、雜費限額與門診給付約定（未取得可先留空）...",
+      },
+      medicalDocs: {
+        label: "2. 診斷證明書與收據明細（核對分項）",
+        badge: "優先提供",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上診斷書與醫療費用收據（系統將自動檢查收據是否籠統合併手術費與自費醫材，並提示補申請明細表）...",
+      },
+      insurerNotice: {
+        label: "3. 保險公司照會函／同意書全文（紅線必查）",
+        badge: "關鍵必填",
+        badgeTone: "required",
+        placeholder:
+          "請直接拍照掃描或貼上保險公司寄來的照會函、融通通知與「同意書／切結書」條文，系統將優先檢查是否含放棄未來權益陷阱...",
+      },
+    },
   },
   {
     id: "denied_reduced",
     label: "【已被拒賠／核減申覆】",
     desc: "拆解拒賠理由、比對函釋判決並產出正式申覆草稿",
     icon: Scale,
+    uploadGuideTitle: "目前情境：【已被拒賠／核減申覆】建議準備文件",
+    uploadGuideTip:
+      "請備齊「3. 拒賠／核減通知書」、「2. 診斷書／收據／檢查或療程摘要」及「1. 保單條款」，系統將逐點反駁並產出正式申覆申請書與升級談判話稿。",
+    submitLabel: "啟動【拒賠／核減】申覆攻防與談判話稿",
+    fields: {
+      policyClause: {
+        label: "1. 保單條款（申覆攻防核心依據）",
+        badge: "優先提供",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上被拒賠險種之條款原文（如化學治療、放射治療、特定處置附表、手術定義），系統將優先比對條款有無模糊或有利解釋空間...",
+      },
+      medicalDocs: {
+        label: "2. 診斷書／收據／病歷或放療摘要",
+        badge: "優先提供",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上診斷證明書、藥袋明細、放射治療次數摘要、病理報告或費用明細表，強化客觀醫療佐證完整度...",
+      },
+      insurerNotice: {
+        label: "3. 拒賠／核減通知書（拆解對方理由）",
+        badge: "關鍵必填",
+        badgeTone: "required",
+        placeholder:
+          "拍照掃描或貼上保險公司正式核定／拒賠理由書（例如：以非靜脈化療、附表名稱不符、非住院或既往症拒賠），系統將逐點比對函釋與判例反制...",
+      },
+    },
   },
 ];
 
@@ -73,6 +177,12 @@ export function WorkbenchClient() {
 
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
 
+  const activeScenarioConfig = useMemo(
+    () =>
+      SCENARIO_OPTIONS.find((opt) => opt.id === scenario) ?? SCENARIO_OPTIONS[1],
+    [scenario]
+  );
+
   // 即時本地個資偵測預覽（僅顯示數量提示，提醒使用者系統會自動遮罩）
   const livePiiPreview = useMemo(
     () =>
@@ -83,6 +193,23 @@ export function WorkbenchClient() {
       }),
     [policyClause, medicalDocs, insurerNotice]
   );
+
+  const handleSelectScenario = (nextScenario: ScenarioType) => {
+    setScenario(nextScenario);
+    // 若使用者已分析過且欄位已有資料，切換情境時自動即時更新分析結果與話稿
+    if (
+      result &&
+      (policyClause.trim() || medicalDocs.trim() || insurerNotice.trim())
+    ) {
+      const updated = analyzeClaim({
+        scenario: nextScenario,
+        policyClause,
+        medicalDocs,
+        insurerNotice,
+      });
+      setResult(updated);
+    }
+  };
 
   const runAnalysis = (payload: {
     scenario: ScenarioType;
@@ -291,7 +418,7 @@ export function WorkbenchClient() {
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setScenario(opt.id)}
+                      onClick={() => handleSelectScenario(opt.id)}
                       className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                         active
                           ? "border-brand-700 bg-brand-50 ring-2 ring-brand-600/20"
@@ -401,6 +528,19 @@ export function WorkbenchClient() {
                 )}
               </div>
 
+              {/* 與「一、選擇目前理賠情境」連動的動態文件導引橫幅 */}
+              <div className="mt-3 flex flex-col gap-1 rounded-xl border border-brand-200 bg-brand-50/80 px-4 py-3 text-xs text-brand-950">
+                <div className="flex flex-wrap items-center gap-2 font-bold text-brand-900">
+                  <span className="rounded bg-brand-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                    情境連動導引
+                  </span>
+                  <span>{activeScenarioConfig.uploadGuideTitle}</span>
+                </div>
+                <p className="leading-relaxed text-brand-900/90">
+                  {activeScenarioConfig.uploadGuideTip}
+                </p>
+              </div>
+
               {ocrError && (
                 <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
                   <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
@@ -413,44 +553,55 @@ export function WorkbenchClient() {
                   {
                     field: "policyClause" as const,
                     id: "policy-clause-input",
-                    label: "1. 保單條款（優先拆解）",
+                    ...activeScenarioConfig.fields.policyClause,
                     value: policyClause,
                     setter: setPolicyClause,
-                    placeholder:
-                      "可直接點上方「拍照掃描」拍紙本保單，或貼上住院醫療險、防癌險條款（是否限住院、有無 2-2-7 限制、手術／化療／放療定義與除外責任）。若未提供可留空...",
                   },
                   {
                     field: "medicalDocs" as const,
                     id: "medical-docs-input",
-                    label: "2. 診斷書／收據／醫囑",
+                    ...activeScenarioConfig.fields.medicalDocs,
                     value: medicalDocs,
                     setter: setMedicalDocs,
-                    placeholder:
-                      "可直接點上方「拍照掃描」拍診斷證明書、醫療收據或藥袋，或貼上診斷名稱、治療經過、手術／雷射／放療次數、用藥名稱與自費明細...",
                   },
                   {
                     field: "insurerNotice" as const,
                     id: "insurer-notice-input",
-                    label: "3. 保險公司照會／拒賠說明",
+                    ...activeScenarioConfig.fields.insurerNotice,
                     value: insurerNotice,
                     setter: setInsurerNotice,
-                    placeholder:
-                      "可直接點上方「拍照掃描」拍理賠照會函、同意書或拒賠通知書，或貼上對方回覆內容（若為就醫前健檢可留空）...",
                   },
                 ].map((item) => {
                   const isScanningThis = ocrField === item.field;
                   const isAnyScanning = ocrField !== null;
+                  const badgeStyle =
+                    item.badgeTone === "required"
+                      ? "bg-rose-100 text-rose-800 border-rose-200"
+                      : item.badgeTone === "recommended"
+                        ? "bg-amber-100 text-amber-900 border-amber-200"
+                        : "bg-slate-100 text-slate-600 border-slate-200";
                   return (
                     <div
                       key={item.field}
-                      className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
+                      className={`flex flex-col rounded-xl border p-3.5 transition ${
+                        item.badgeTone === "optional"
+                          ? "border-dashed border-slate-300 bg-slate-50/40"
+                          : "border-slate-200 bg-slate-50/70"
+                      }`}
                     >
-                      <label
-                        htmlFor={item.id}
-                        className="text-xs font-bold text-slate-900"
-                      >
-                        {item.label}
-                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <label
+                          htmlFor={item.id}
+                          className="text-xs font-bold text-slate-900"
+                        >
+                          {item.label}
+                        </label>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeStyle}`}
+                        >
+                          {item.badge}
+                        </span>
+                      </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <label
@@ -583,7 +734,7 @@ export function WorkbenchClient() {
                   ) : (
                     <>
                       <ShieldCheck className="h-4 w-4" />
-                      啟動個資去識別化與理賠攻防健檢
+                      {activeScenarioConfig.submitLabel}
                     </>
                   )}
                 </button>
