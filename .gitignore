@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Next.js build & static export
+.next/
+out/
+
+# Local environment & logs
+.env*
+npm-debug.log*
+*.log
+
+# Workshop large source PDF (excluded from public repo)
+1151024工作坊.pdf
+
+# OS / IDE
+.DS_Store
+Thumbs.db

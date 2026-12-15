@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>理賠攻防與權益健檢助手｜使用說明書</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 16mm 18mm 16mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+      color: #1e293b;
+      line-height: 1.65;
+      font-size: 10.5pt;
+      background: #ffffff;
+    }
+
+    /* Cover / Header Banner */
+    .cover-banner {
+      background: linear-gradient(135deg, #172f4d 0%, #225388 100%);
+      color: #ffffff;
+      padding: 26px 28px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+
+    .cover-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+    }
+
+    .cover-banner h1 {
+      margin: 0 0 6px 0;
+      font-size: 20pt;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .cover-banner p {
+      margin: 0;
+      font-size: 10pt;
+      color: #dce7f3;
+    }
+
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      font-size: 8.5pt;
+      color: #e2e8f0;
+    }
+
+    h2 {
+      font-size: 13.5pt;
+      font-weight: 800;
+      color: #172f4d;
+      border-left: 4px solid #225388;
+      padding-left: 10px;
+      margin: 22px 0 10px 0;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      font-size: 11pt;
+      font-weight: 700;
+      color: #1e3a5f;
+      margin: 14px 0 6px 0;
+      page-break-after: avoid;
+    }
+
+    p {
+      margin: 0 0 8px 0;
+    }
+
+    ul, ol {
+      margin: 4px 0 10px 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 4px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 10px 0 14px 0;
+    }
+
+    .card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #f8fafc;
+      break-inside: avoid;
+    }
+
+    .card-title {
+      font-weight: 800;
+      color: #172f4d;
+      font-size: 10pt;
+      margin-bottom: 4px;
+    }
+
+    .step-badge {
+      display: inline-block;
+      background: #172f4d;
+      color: #ffffff;
+      font-size: 8pt;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 5px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px 0;
+      font-size: 9.2pt;
+      break-inside: avoid;
+    }
+
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef4fa;
+      color: #172f4d;
+      font-weight: 700;
+    }
+
+    .callout {
+      border-radius: 10px;
+      padding: 11px 14px;
+      margin: 10px 0 14px 0;
+      font-size: 9.5pt;
+      break-inside: avoid;
+    }
+
+    .callout-emerald {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #064e3b;
+    }
+
+    .callout-amber {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #78350f;
+    }
+
+    .callout-rose {
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      color: #881337;
+    }
+
+    .callout-title {
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9pt;
+      color: #0f172a;
+    }
+
+    .cmd-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin: 8px 0 12px 0;
+      line-height: 1.5;
+      break-inside: avoid;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+
+    .disclaimer-box {
+      margin-top: 18px;
+      border: 1.5px solid #94a3b8;
+      background: #f1f5f9;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 9pt;
+      color: #334155;
+      break-inside: avoid;
+    }
+
+    .footer-note {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 8.5pt;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 封面橫幅 -->
+  <div class="cover-banner">
+    <div class="cover-badge">操作手冊與實務指南 v1.0</div>
+    <h1>理賠攻防與權益健檢助手｜使用說明書</h1>
+    <p>協助保戶與保險顧問處理理賠照會、核減、拒賠與客觀醫病溝通之實務工作台</p>
+    <div class="meta-bar">
+      <span>適用對象：保戶（被保險人／家屬）、保險顧問與理賠協助人員</span>
+      <span>技術架構：Next.js App Router + TypeScript + Tailwind CSS</span>
+    </div>
+  </div>
+
+  <!-- 一、系統簡介 -->
+  <h2>一、系統簡介與核心設計原則</h2>
+  <p>
+    「理賠攻防與權益健檢助手」是一套以<strong>保單條款原文為先</strong>、<strong>核實法規與函釋為本</strong>、<strong>嚴守個資與醫療倫理紅線</strong>的 Web 實務工具。系統不憑空臆測條款，也不編造未收錄之文號或判例，協助使用者在「就醫前」、「收到照會／同意書」及「遭核減／拒賠」三個關鍵階段，快速盤點爭點並產出可執行的溝通與申覆文件。
+  </p>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="step-badge">步驟 1</span>個資去識別化防線（PII Redaction）</div>
+      <p style="font-size:9.3pt;margin:0;">
+        在進行任何分析與輸出前，自動遮罩<strong>姓名、身分證字號、保單號碼、病歷號、電話、地址與 Email</strong>，並統計遮罩筆數，確保後續產出之醫病清單與申覆草稿不含敏感個資。
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="step-badge">步驟 2</span>條款條件優先拆解（Clause-First）</div>
+      <p style="font-size:9.3pt;margin:0;">
+        優先解析保單是否限住院／含門診、是否限健保 2-2-7 手術篇、有無「程度相當」協議條款及各項名詞定義。若未提供條款，系統會強制標示原則性警示，絕不擅自假設條款。
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="step-badge">步驟 3</span>爭點分類與三維度風險評估</div>
+      <p style="font-size:9.3pt;margin:0;">
+        自動辨識 7 大理賠爭點與 12 項高頻爭議類型，從「條款契合度、醫療佐證完整度、法規與實務支持度」三個維度量化評估，並比對內建核實知識庫提供攻防策略。
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="step-badge">步驟 4</span>雙向實務產出與防呆紅線</div>
+      <p style="font-size:9.3pt;margin:0;">
+        同步產出「給主治醫師的客觀溝通重點清單」（附一鍵複製與簡潔列印便條）及「理賠申覆／再議草稿」，並主動提示同意書陷阱、2 年消滅時效與統計誤解三大防呆紅線。
+      </p>
+    </div>
+  </div>
+
+  <!-- 二、啟動方式 -->
+  <h2>二、本機啟動與開啟方式</h2>
+  <p>本應用程式建置於工作目錄 <code>d:\理賠談判</code>，請確認電腦已安裝 Node.js 後，於終端機執行以下指令：</p>
+  <div class="cmd-box">
+    # 1. 進入專案目錄<br/>
+    cd d:\理賠談判<br/><br/>
+    # 2. 啟動本機伺服器（正式版 / 開發版擇一）<br/>
+    npm run start &nbsp;&nbsp;&nbsp;# 正式版（需先執行過 npm run build）<br/>
+    npm run dev &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 開發模式（即時熱重載）
+  </div>
+  <p>啟動完成後，請使用瀏覽器開啟 <strong>http://localhost:3000</strong> 即可進入工作台。</p>
+
+  <!-- 三、工作台操作步驟 -->
+  <h2>三、工作台操作步驟詳解</h2>
+
+  <h3>1. 選擇目前理賠情境（3 大快速情境）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">情境按鈕</th>
+        <th style="width:36%;">適用時機</th>
+        <th style="width:36%;">系統產出重點</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>【就醫／開單前健檢】</strong></td>
+        <td>接受自費手術、雷射、特殊醫材或精準放療前，想先確認保單承保風險。</td>
+        <td>事前揭露條款落差（如 2-2-7 限制）、提供醫師替代方案提問清單與事前書面確認函草稿。</td>
+      </tr>
+      <tr>
+        <td><strong>【收到照會／要求簽同意書】</strong></td>
+        <td>收到保險公司補件照會、融通協議，或被要求簽署放棄未來給付同意書。</td>
+        <td>啟動同意書紅線警示、提示收據分項明細補件重點，產出「理賠照會回覆暨協議意見函」。</td>
+      </tr>
+      <tr>
+        <td><strong>【已被拒賠／核減申覆】</strong></td>
+        <td>已收到核定通知書遭拒賠或核減，準備向保險公司提出書面申覆或評議。</td>
+        <td>完整比對核實法規、主管機關函釋與判決脈絡，產出「保險理賠申覆暨再議申請書」。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>2. 輸入案件資料（支援手動貼上或純文字匯入）</h3>
+  <ul>
+    <li><strong>欄位 1｜保單條款（優先拆解）</strong>：貼上或匯入（<code>.txt</code>／<code>.md</code>／<code>.csv</code>）住院醫療、防癌或手術險條款。若尚未取得條款可留空，系統將自動顯示<strong>「【尚未提供條款文字】以下僅為原則性分析，實際仍須以保單條款約定為準」</strong>。</li>
+    <li><strong>欄位 2｜診斷書／收據／醫囑</strong>：貼上診斷名稱、診療經過、術式或用藥名稱（如 Tamoxifen、VMAT 照射次數）及收據自費項目摘要。</li>
+    <li><strong>欄位 3｜保險公司照會／拒賠說明</strong>：貼上照會函、同意書重點或拒賠理由（若為就醫前健檢可留空）。</li>
+    <li><strong>即時個資偵測提示</strong>：輸入過程中，右上角會即時顯示偵測到的個資筆數；按下<strong>「啟動個資去識別化與理賠攻防健檢」</strong>後，後端會優先完成遮罩再進行分析。</li>
+  </ul>
+
+  <div class="page-break"></div>
+
+  <!-- 四、4組內建實戰案例 -->
+  <h2>四、4 組內建實戰測試案例一覽</h2>
+  <p>
+    工作台內建 4 組含模擬個資之實戰案例，點選卡片即可<strong>一鍵載入並自動完成分析</strong>，方便顧問教學、保戶演練或驗證系統各項防線：
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:12%;">案例</th>
+        <th style="width:24%;">案例名稱</th>
+        <th style="width:22%;">預設情境與核心爭點</th>
+        <th style="width:42%;">實務觀察重點與系統檢核結果</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>案例 1</strong></td>
+        <td>門診白內障＋自費水晶體＋同意書照會</td>
+        <td>收到照會／同意書<br/>門診非住院、收據分項、同意書紅線</td>
+        <td>示範早年住院醫療險遇門診白內障手術：援引醫療替代性函釋與金管保理字第 10102075411 號，<strong>拒絕簽署放棄未來右眼給付之同意書</strong>，並提示補申請「費用明細表」區分手術費與水晶體醫材費。</td>
+      </tr>
+      <tr>
+        <td><strong>案例 2</strong></td>
+        <td>乳癌術後口服 Tamoxifen 門診給付爭議</td>
+        <td>已被拒賠／核減申覆<br/>承保範圍、化學治療定義</td>
+        <td>示範早年未對「化學治療」作明文定義或除外之防癌險：比對臺中地院 105 保險字第 35 號、臺中高分院 106 保險上易字第 7 號、107 再易字第 15 號判決脈絡及《保險法》第 54 條。</td>
+      </tr>
+      <tr>
+        <td><strong>案例 3</strong></td>
+        <td>應力性尿失禁門診雷射 vs. 傳統手術認定</td>
+        <td>就醫／開單前健檢<br/>手術 vs. 處置（2-2-7 vs. 2-2-6）</td>
+        <td>示範條款明文限縮健保 2-2-7 手術篇並排除非侵入性治療時，系統誠實將「條款契合度」評為<strong>低（24 分）</strong>，於病患花費自費前即時預警，並協助與醫師確認臨床方案與健保申報分類。</td>
+      </tr>
+      <tr>
+        <td><strong>案例 4</strong></td>
+        <td>乳癌 VMAT 精準放射治療／特定處置認定</td>
+        <td>已被拒賠／核減申覆<br/>承保範圍、特定處置認定</td>
+        <td>示範診斷書載明 VMAT 弧形調控放射治療 25 次，但附表列舉 IMRT／電腦刀／光子刀及「同等級精準放射線治療」：回歸醫療實質與「程度相當」原則，並檢核自費模具與影像導引明細。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- 五、結果判讀與列印便條 -->
+  <h2>五、分析結果分區與實務工具使用說明</h2>
+  <ol>
+    <li><strong>個資去識別化防線區塊</strong>：可點擊右側<strong>「檢視去識別化原文」</strong>展開確認，所有姓名、身分證字號、保單號、病歷號、電話、地址皆已替換為 <code>[已遮罩-...]</code> 標記。</li>
+    <li><strong>條款條件優先拆解卡片</strong>：快速判讀就醫場域要件（住院／門診）、手術表與 2-2-7 限制、協議條款與除外責任。</li>
+    <li><strong>三維度風險評估與攻防策略</strong>：透過分數條與文字理由，客觀評估案件強弱項，並依「優先／補強／防禦」順序檢視具體行動與引用法條。</li>
+    <li><strong>給主治醫師的溝通重點清單</strong>：
+      <ul>
+        <li>點選<strong>「一鍵複製」</strong>可直接貼至手機備忘錄。</li>
+        <li>點選<strong>「簡潔列印／便條檢視」</strong>將開啟乾淨的門診便條預覽視窗，內含醫師回覆筆記空白欄，按下<strong>「列印便條」</strong>即可印出單頁 A4 帶至診間使用。</li>
+      </ul>
+    </li>
+    <li><strong>理賠申覆／再議草稿</strong>：點選<strong>「一鍵複製草稿」</strong>後貼至 Word 或電子郵件，自行補回真實姓名、保單號碼、保險公司名稱與附件影本即可正式送出（建議採掛號郵寄或留存電子送件紀錄）。</li>
+    <li><strong>實務知識庫檢索分頁</strong>：點擊頁面上方<strong>「實務知識庫檢索」</strong>，可依關鍵字（如「54-1」、「10102075411」、「PRP」、「牙周翻瓣」、「剖腹產」）即時查閱所有核實法規、函釋、判例與 12 項高頻爭點。</li>
+  </ol>
+
+  <!-- 六、合規紅線與防呆提醒 -->
+  <h2>六、必讀防呆紅線與合規守則</h2>
+
+  <div class="callout callout-emerald">
+    <div class="callout-title">1. 醫病溝通倫理紅線（嚴格遵守）</div>
+    本系統產出之醫師溝通清單僅限於詢問<strong>客觀醫療事實、臨床適應症、診療經過、處置方式、醫令代碼／藥物名稱與費用明細</strong>。使用時請完全尊重醫師之醫療專業與獨立判斷，<strong>嚴禁任何誘導、暗示或要求醫師虛構、誇大或竄改診斷與醫囑之行為</strong>。
+  </div>
+
+  <div class="callout callout-rose">
+    <div class="callout-title">2. 切勿輕率簽署「放棄未來同類治療／手術給付」同意書或切結書</div>
+    依<strong>金管保理字第 10102075411 號函釋</strong>，保險公司辦理手術協議給付時，不得違反公平原則要求保戶簽立「同意未來施行相同手術不再給付」之同意書，否則恐涉<strong>《保險法》第 54-1 條</strong>顯失公平而無效。收到任何協議書或切結書，務必逐字審閱。
+  </div>
+
+  <div class="callout callout-amber">
+    <div class="callout-title">3. 消滅時效（2 年）起算、中斷與《民法》第 144 條觀念</div>
+    依<strong>《保險法》第 65 條</strong>，保險契約權利自「得為請求之日」起經過 2 年不行使而消滅（非因疏忽不知情者，自知情日起算）。請留意：僅提出書面請求而未於 <strong>6 個月內</strong>起訴或申請評議者，時效視為不中斷；另依《民法》第 144 條，時效完成係賦予債務人抗辯權，若保險人已自願給付則不得請求返還。
+  </div>
+
+  <div class="callout" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">
+    <div class="callout-title" style="color:#172f4d;">4. 統計解讀防呆：評議爭議占比 ≠ 拒賠率或評議成功率</div>
+    金融消費評議中心公告之各類爭議占比，僅反映該類爭點較常進入評議程序，<strong>不等同於整體拒賠率，亦不代表評議勝率高低</strong>。個案結果仍完全取決於保單條款原文與客觀醫療證據。
+  </div>
+
+  <!-- 免責聲明 -->
+  <div class="disclaimer-box">
+    <strong>【免責聲明】</strong>
+    本系統僅供理賠爭點分析、溝通整理與申覆草稿參考，不構成正式法律意見或醫療診斷。實際理賠認定仍須以個別保單條款、完整病歷資料、主管機關最新函釋及法院／評議中心個案見解為準。如遇重大金額或複雜法律爭議，建議諮詢執業律師或正式向財團法人金融消費評議中心尋求救濟。
+  </div>
+
+  <div class="footer-note">
+    理賠攻防與權益健檢助手｜使用說明書（本文件由系統自動排版生成）
+  </div>
+
+</body>
+</html>

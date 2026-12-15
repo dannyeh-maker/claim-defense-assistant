@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-[#f6f8fb] text-slate-800 antialiased;
+  }
+}
+
+/* 簡潔列印／便條模式樣式 */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #doctor-print-slip,
+  #doctor-print-slip * {
+    visibility: visible !important;
+  }
+
+  #doctor-print-slip {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 20px 28px !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
