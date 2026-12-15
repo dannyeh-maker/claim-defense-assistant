@@ -86,6 +86,14 @@ export function ResultSections({ result }: ResultSectionsProps) {
   const [copiedAppeal, setCopiedAppeal] = useState(false);
   const [copiedScriptId, setCopiedScriptId] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printModalTab, setPrintModalTab] = useState<"full_report" | "doctor_slip">(
+    "full_report"
+  );
+
+  const openPrintView = (tab: "full_report" | "doctor_slip") => {
+    setPrintModalTab(tab);
+    setPrintModalOpen(true);
+  };
 
   const handleCopy = async (text: string, target: "doctor" | "appeal") => {
     try {
@@ -138,6 +146,14 @@ export function ResultSections({ result }: ResultSectionsProps) {
             {nav.label}
           </a>
         ))}
+        <button
+          type="button"
+          onClick={() => openPrintView("full_report")}
+          className="ml-auto inline-flex items-center gap-1 rounded-lg bg-brand-800 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:bg-brand-900"
+        >
+          <Printer className="h-3.5 w-3.5" />
+          完整報告列印／生成 PDF
+        </button>
       </div>
 
       {/* 1. 個資去識別化防線 */}
@@ -466,11 +482,19 @@ export function ResultSections({ result }: ResultSectionsProps) {
             </button>
             <button
               type="button"
-              onClick={() => setPrintModalOpen(true)}
+              onClick={() => openPrintView("full_report")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-900"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              完整報告列印／生成 PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => openPrintView("doctor_slip")}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
             >
               <Printer className="h-3.5 w-3.5" />
-              簡潔列印／便條檢視
+              門診便條（單頁）
             </button>
           </div>
         </div>
@@ -773,9 +797,8 @@ export function ResultSections({ result }: ResultSectionsProps) {
       <DoctorPrintModal
         open={printModalOpen}
         onClose={() => setPrintModalOpen(false)}
-        checklist={result.doctorChecklist}
-        disclaimer={result.disclaimer}
-        scenarioLabel={result.scenarioLabel}
+        result={result}
+        defaultTab={printModalTab}
       />
     </div>
   );

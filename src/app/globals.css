@@ -12,31 +12,56 @@
   }
 }
 
-/* 簡潔列印／便條模式樣式 */
+/* 完整健檢報告與門診便條：多頁 A4 列印／另存 PDF 樣式 */
 @media print {
-  body * {
-    visibility: hidden !important;
+  @page {
+    size: A4;
+    margin: 14mm 14mm 16mm 14mm;
   }
 
-  #doctor-print-slip,
-  #doctor-print-slip * {
-    visibility: visible !important;
-  }
-
-  #doctor-print-slip {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 20px 28px !important;
+  html,
+  body {
     background: #ffffff !important;
-    box-shadow: none !important;
-    border: none !important;
+    height: auto !important;
     overflow: visible !important;
+  }
+
+  /* 隱藏背景主畫面，僅保留列印專區以支援多頁自動分頁 */
+  body.printing-report #app-main-shell {
+    display: none !important;
+  }
+
+  body.printing-report #print-modal-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  body.printing-report #print-modal-card {
+    position: static !important;
+    max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  body.printing-report #doctor-print-slip {
+    overflow: visible !important;
+    padding: 0 !important;
   }
 
   .no-print {
     display: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

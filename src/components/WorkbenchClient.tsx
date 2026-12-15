@@ -416,7 +416,7 @@ export function WorkbenchClient() {
   };
 
   return (
-    <div className="min-h-screen pb-14">
+    <div id="app-main-shell" className="min-h-screen pb-14">
       {/* Top Navigation Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
