@@ -114,8 +114,34 @@ export function ResultSections({ result }: ResultSectionsProps) {
 
   return (
     <div className="space-y-6">
+      {/* 結果區塊快速跳轉列（含醒目的談判話稿快捷按鈕） */}
+      <div className="sticky top-[68px] z-20 flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-sm backdrop-blur">
+        <span className="px-2 text-[11px] font-bold text-slate-500">快速跳轉：</span>
+        {[
+          { href: "#sec-pii", label: "1. 個資遮罩", highlight: false },
+          { href: "#sec-clause", label: "2. 條款拆解", highlight: false },
+          { href: "#sec-dispute", label: "3. 風險與策略", highlight: false },
+          { href: "#sec-doctor", label: "4A. 醫師清單", highlight: false },
+          { href: "#sec-appeal", label: "4B. 申覆草稿", highlight: false },
+          { href: "#sec-negotiation", label: "★ 4C. 談判教學與話稿", highlight: true },
+          { href: "#sec-redline", label: "防呆紅線", highlight: false },
+        ].map((nav) => (
+          <a
+            key={nav.href}
+            href={nav.href}
+            className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+              nav.highlight
+                ? "bg-indigo-700 text-white shadow-sm hover:bg-indigo-800"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            {nav.label}
+          </a>
+        ))}
+      </div>
+
       {/* 1. 個資去識別化防線 */}
-      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
+      <section id="sec-pii" className="scroll-mt-32 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 rounded-xl bg-emerald-600 p-2 text-white">
@@ -189,7 +215,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 2. 條款條件優先拆解 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section id="sec-clause" className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
           <FileCheck2 className="h-5 w-5 text-brand-700" />
           <div>
@@ -285,7 +311,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 3. 爭點與風險卡片 + 三維評估 + 攻防策略 + 引用知識庫 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section id="sec-dispute" className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-2.5">
             <Scale className="h-5 w-5 text-brand-700" />
@@ -406,7 +432,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 4. 給主治醫師的溝通重點清單 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section id="sec-doctor" className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <Stethoscope className="h-5 w-5 text-emerald-700" />
@@ -478,7 +504,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 5. 理賠申覆／再議草稿 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section id="sec-appeal" className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <FileText className="h-5 w-5 text-brand-700" />
@@ -516,7 +542,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 5C. 保險公司談判實戰教學與溝通話稿 */}
-      <section className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm">
+      <section id="sec-negotiation" className="scroll-mt-32 rounded-2xl border-2 border-indigo-300 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2.5 border-b border-indigo-100 pb-3.5">
           <MessageSquareQuote className="h-5 w-5 text-indigo-700" />
           <div>
@@ -679,7 +705,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
       </section>
 
       {/* 6. 防呆紅線警示 */}
-      <section className="rounded-2xl border border-rose-200 bg-rose-50/40 p-5 shadow-sm">
+      <section id="sec-redline" className="scroll-mt-32 rounded-2xl border border-rose-200 bg-rose-50/40 p-5 shadow-sm">
         <div className="flex items-center gap-2.5 border-b border-rose-200/70 pb-3">
           <ShieldAlert className="h-5 w-5 text-rose-700" />
           <h2 className="text-base font-bold text-rose-950">

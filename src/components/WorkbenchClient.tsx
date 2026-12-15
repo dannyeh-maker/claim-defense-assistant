@@ -9,6 +9,7 @@ import {
   FileUp,
   ImagePlus,
   Loader2,
+  MessageSquareQuote,
   RotateCcw,
   Scale,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 import { useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { KnowledgeBasePanel } from "@/components/KnowledgeBasePanel";
+import { NegotiationPanel } from "@/components/NegotiationPanel";
 import { ResultSections } from "@/components/ResultSections";
 import { BUILT_IN_CASES } from "@/data/cases";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
@@ -157,7 +159,9 @@ const SCENARIO_OPTIONS: Array<{
 ];
 
 export function WorkbenchClient() {
-  const [activeTab, setActiveTab] = useState<"workbench" | "knowledge">("workbench");
+  const [activeTab, setActiveTab] = useState<"workbench" | "negotiation" | "knowledge">(
+    "workbench"
+  );
   const [scenario, setScenario] = useState<ScenarioType>("inquiry_consent");
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
 
@@ -193,6 +197,16 @@ export function WorkbenchClient() {
       }),
     [policyClause, medicalDocs, insurerNotice]
   );
+
+  const standaloneNegotiationGuide = useMemo(() => {
+    if (result) return result.negotiationGuide;
+    return analyzeClaim({
+      scenario,
+      policyClause,
+      medicalDocs,
+      insurerNotice,
+    }).negotiationGuide;
+  }, [result, scenario, policyClause, medicalDocs, insurerNotice]);
 
   const handleSelectScenario = (nextScenario: ScenarioType) => {
     setScenario(nextScenario);
@@ -343,11 +357,11 @@ export function WorkbenchClient() {
             </div>
           </div>
 
-          <nav className="flex items-center gap-1.5 rounded-xl bg-slate-100 p-1">
+          <nav className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setActiveTab("workbench")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 activeTab === "workbench"
                   ? "bg-white text-brand-800 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -358,15 +372,27 @@ export function WorkbenchClient() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab("negotiation")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                activeTab === "negotiation"
+                  ? "bg-indigo-700 text-white shadow-sm"
+                  : "text-indigo-700 hover:bg-indigo-50"
+              }`}
+            >
+              <MessageSquareQuote className="h-3.5 w-3.5" />
+              談判教學與話稿
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("knowledge")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 activeTab === "knowledge"
                   ? "bg-white text-brand-800 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              實務知識庫檢索
+              實務知識庫
             </button>
           </nav>
         </div>
@@ -375,6 +401,13 @@ export function WorkbenchClient() {
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
         {activeTab === "knowledge" ? (
           <KnowledgeBasePanel />
+        ) : activeTab === "negotiation" ? (
+          <NegotiationPanel
+            guide={standaloneNegotiationGuide}
+            scenario={scenario}
+            onScenarioChange={handleSelectScenario}
+            isCaseCustomized={Boolean(result)}
+          />
         ) : (
           <div className="space-y-6">
             {/* 4-Step Pipeline Indicator */}
