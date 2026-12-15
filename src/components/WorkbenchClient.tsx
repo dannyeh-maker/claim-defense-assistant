@@ -9,12 +9,12 @@ import {
   Loader2,
   RotateCcw,
   Scale,
-  Shield,
   ShieldCheck,
   Sparkles,
   Stethoscope,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { KnowledgeBasePanel } from "@/components/KnowledgeBasePanel";
 import { ResultSections } from "@/components/ResultSections";
 import { BUILT_IN_CASES } from "@/data/cases";
@@ -154,9 +154,7 @@ export function WorkbenchClient() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-800 text-white shadow-sm">
-              <Shield className="h-5 w-5" />
-            </div>
+            <BrandLogo className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
             <div>
               <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 理賠攻防與權益健檢助手

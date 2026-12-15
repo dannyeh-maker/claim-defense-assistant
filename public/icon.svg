@@ -1,11 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="理賠攻防與權益健檢助手 Logo">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#172f4d"/>
-      <stop offset="100%" stop-color="#225388"/>
+    <linearGradient id="claimBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#132944"/>
+      <stop offset="100%" stop-color="#24578f"/>
+    </linearGradient>
+    <linearGradient id="goldAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="checkBadge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <path d="M256 88L116 144v108c0 92 60 176 140 200 80-24 140-108 140-200V144L256 88z" fill="none" stroke="#ffffff" stroke-width="26" stroke-linejoin="round"/>
-  <path d="M196 258l42 42 84-92" fill="none" stroke="#34d399" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Rounded App Icon Background -->
+  <rect width="512" height="512" rx="112" fill="url(#claimBg)"/>
+
+  <!-- Subtle Outer Shield (Insurance Protection) -->
+  <path
+    d="M256 64 L104 120 V248 C104 348 168 426 256 456 C344 426 408 348 408 248 V120 L256 64 Z"
+    fill="rgba(255,255,255,0.08)"
+    stroke="url(#goldAccent)"
+    stroke-width="18"
+    stroke-linejoin="round"
+  />
+
+  <!-- Policy / Claim Document Inside Shield -->
+  <path
+    d="M180 148 H292 L332 188 V344 C332 356 322 366 310 366 H180 C168 366 158 356 158 344 V170 C158 158 168 148 180 148 Z"
+    fill="#ffffff"
+  />
+  <!-- Folded Document Corner -->
+  <path d="M292 148 V188 H332 Z" fill="#cbd5e1"/>
+
+  <!-- Medical Claim Cross (Healthcare / Diagnosis) -->
+  <rect x="206" y="182" width="16" height="48" rx="4" fill="#dc2626"/>
+  <rect x="190" y="198" width="48" height="16" rx="4" fill="#dc2626"/>
+
+  <!-- Policy Clause Lines -->
+  <rect x="252" y="198" width="54" height="12" rx="6" fill="#94a3b8"/>
+  <rect x="190" y="252" width="116" height="12" rx="6" fill="#64748b"/>
+  <rect x="190" y="282" width="96" height="12" rx="6" fill="#94a3b8"/>
+  <rect x="190" y="312" width="72" height="12" rx="6" fill="#cbd5e1"/>
+
+  <!-- Approved Claim Checkmark Seal -->
+  <circle cx="332" cy="340" r="64" fill="url(#checkBadge)" stroke="#132944" stroke-width="14"/>
+  <path
+    d="M302 340 L323 361 L364 318"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>
