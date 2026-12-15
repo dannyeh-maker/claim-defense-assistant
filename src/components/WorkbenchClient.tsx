@@ -29,6 +29,7 @@ import {
   type OcrProgressUpdate,
   type OcrQualityMode,
 } from "@/lib/ocrScanner";
+import { extractTextFromPdf } from "@/lib/pdfExtractor";
 import { redactAllInputs } from "@/lib/piiRedactor";
 import type { AnalyzeResponse, BuiltInCase, ScenarioType } from "@/types/claim";
 
@@ -292,12 +293,68 @@ export function WorkbenchClient() {
     setErrorMsg(null);
   };
 
-  const handleFileUpload = (
+  const handleFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
+    field: "policyClause" | "medicalDocs" | "insurerNotice",
     setter: React.Dispatch<React.SetStateAction<string>>
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+    if (isPdf) {
+      setOcrError(null);
+      setOcrFeedback(null);
+      setOcrField(field);
+      setOcrProgress({ statusLabel: "準備讀取 PDF 文件...", progress: 5 });
+
+      try {
+        const pdfRes = await extractTextFromPdf(file, {
+          ocrMode,
+          onProgress: (update) => setOcrProgress(update),
+        });
+
+        if (!pdfRes.text.trim()) {
+          setOcrError(
+            "無法從此 PDF 擷取到文字（可能為加密保護或空白頁面），建議先截圖後用「相簿／掃描圖」匯入。"
+          );
+        } else {
+          setter((prev) =>
+            prev.trim()
+              ? `${prev.trim()}\n\n【PDF 匯入：${file.name}】\n${pdfRes.text}`
+              : pdfRes.text
+          );
+          if (pdfRes.ocrPages > 0 && typeof pdfRes.averageConfidence === "number") {
+            setOcrFeedback({
+              confidence: pdfRes.averageConfidence,
+              pageCount: pdfRes.ocrPages,
+              lowQuality:
+                pdfRes.averageConfidence > 0 && pdfRes.averageConfidence < 68,
+            });
+          } else {
+            setOcrFeedback({
+              confidence: 100,
+              pageCount: pdfRes.processedPages,
+              lowQuality: false,
+            });
+          }
+        }
+      } catch {
+        setOcrError(
+          "PDF 讀取失敗（若檔案設有開啟密碼，請先解除密碼保護或改以截圖匯入）。"
+        );
+      } finally {
+        setTimeout(() => {
+          setOcrField(null);
+          setOcrProgress(null);
+        }, 600);
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -305,7 +362,6 @@ export function WorkbenchClient() {
       }
     };
     reader.readAsText(file, "utf-8");
-    e.target.value = "";
   };
 
   const handleImageOcr = async (
@@ -565,7 +621,7 @@ export function WorkbenchClient() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    三、貼上、拍照掃描或上傳案件文件（支援手機相機 OCR、相簿圖檔與 .txt / .md）
+                    三、貼上、拍照掃描或上傳案件文件（支援 PDF、手機相機 OCR、相簿圖檔與 .txt / .md）
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     拍照與文字辨識皆在您的手機／瀏覽器本機執行，影像絕不上傳外部伺服器；辨識後系統會自動偵測並遮罩個資。若無保單條款可留空。
@@ -747,20 +803,22 @@ export function WorkbenchClient() {
                         </label>
 
                         <label
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
                             isAnyScanning
                               ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                              : "cursor-pointer border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              : "cursor-pointer border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                           }`}
                         >
                           <FileUp className="h-3 w-3" />
-                          文字檔
+                          PDF／文字檔
                           <input
                             type="file"
-                            accept=".txt,.md,.csv"
+                            accept=".pdf,.txt,.md,.csv,application/pdf"
                             disabled={isAnyScanning}
                             className="hidden"
-                            onChange={(e) => handleFileUpload(e, item.setter)}
+                            onChange={(e) =>
+                              void handleFileUpload(e, item.field, item.setter)
+                            }
                           />
                         </label>
                       </div>
