@@ -20,7 +20,9 @@ export type VisionTargetField = "policyClause" | "medicalDocs" | "insurerNotice"
 
 export type VisionConnectionMode = "direct_gemini" | "custom_endpoint";
 
-export type VisionModelId = "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-1.5-pro";
+export const DEFAULT_VISION_MODEL = "gemini-3.5-flash-lite";
+
+export type VisionModelId = string;
 
 export interface DocumentMeta {
   documentType: VisionDocumentType;

@@ -248,6 +248,21 @@ export function WorkbenchClient() {
     }
   };
 
+  const handleVisionAutoFill = (
+    targetField: VisionTargetField,
+    redactedText: string
+  ) => {
+    const cleanText = redactedText.trim();
+    if (!cleanText) return;
+    if (targetField === "policyClause") {
+      setPolicyClause(cleanText);
+    } else if (targetField === "medicalDocs") {
+      setMedicalDocs(cleanText);
+    } else {
+      setInsurerNotice(cleanText);
+    }
+  };
+
   const handleConfirmVisionApply = (
     targetField: VisionTargetField,
     editedRedactedText: string
@@ -256,23 +271,11 @@ export function WorkbenchClient() {
     if (!cleanText) return;
 
     const nextPolicy =
-      targetField === "policyClause"
-        ? policyClause.trim()
-          ? `${policyClause.trim()}\n\n${cleanText}`
-          : cleanText
-        : policyClause;
+      targetField === "policyClause" ? cleanText : policyClause;
     const nextMedical =
-      targetField === "medicalDocs"
-        ? medicalDocs.trim()
-          ? `${medicalDocs.trim()}\n\n${cleanText}`
-          : cleanText
-        : medicalDocs;
+      targetField === "medicalDocs" ? cleanText : medicalDocs;
     const nextNotice =
-      targetField === "insurerNotice"
-        ? insurerNotice.trim()
-          ? `${insurerNotice.trim()}\n\n${cleanText}`
-          : cleanText
-        : insurerNotice;
+      targetField === "insurerNotice" ? cleanText : insurerNotice;
 
     setPolicyClause(nextPolicy);
     setMedicalDocs(nextMedical);
@@ -529,7 +532,10 @@ export function WorkbenchClient() {
             </section>
 
             {/* Multimodal Vision AI 單據視覺解析與人工覆核區 */}
-            <VisionScannerPanel onConfirmApply={handleConfirmVisionApply} />
+            <VisionScannerPanel
+              onAutoFill={handleVisionAutoFill}
+              onConfirmApply={handleConfirmVisionApply}
+            />
 
             {/* 3 Structured Text Input Areas */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

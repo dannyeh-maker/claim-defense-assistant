@@ -1,12 +1,13 @@
 import { redactPiiText } from "@/lib/piiRedactor";
-import type {
-  ReceiptBreakdownItem,
-  ReceiptItemCategory,
-  StructuredMedicalScan,
-  VisionDocumentType,
-  VisionScanConfig,
-  VisionScanResult,
-  VisionTargetField,
+import {
+  DEFAULT_VISION_MODEL,
+  type ReceiptBreakdownItem,
+  type ReceiptItemCategory,
+  type StructuredMedicalScan,
+  type VisionDocumentType,
+  type VisionScanConfig,
+  type VisionScanResult,
+  type VisionTargetField,
 } from "@/types/vision";
 
 export const MAX_VISION_FILE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -83,7 +84,8 @@ function fileToBase64(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
-      const base64 = result.includes(",") ? result.split(",")[1] : result;
+      // 嚴格移除 data:...;base64, 前綴，僅保留純 Base64 字串
+      const base64 = result.replace(/^data:[^;]+;base64,/, "").trim();
       if (!base64) {
         reject(new Error("無法讀取檔案內容，請重新選擇檔案。"));
         return;
@@ -454,9 +456,12 @@ export async function scanMedicalDocumentWithVision(
 
   const mimeType = resolveFileMimeType(file);
   const base64Data = await fileToBase64(file);
+  const activeModel = config.model.trim() || DEFAULT_VISION_MODEL;
+  const isPdf = mimeType === "application/pdf";
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 45000);
+  const timeoutMs = isPdf ? 75000 : 50000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     let parsedJson: unknown;
@@ -472,7 +477,7 @@ export async function scanMedicalDocumentWithVision(
           mimeType,
           fileName: file.name,
           targetField,
-          model: config.model,
+          model: activeModel,
         }),
       });
 
@@ -493,10 +498,12 @@ export async function scanMedicalDocumentWithVision(
         );
       }
 
+      const normalizedModel = activeModel.replace(/^models\//, "");
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        config.model
+        normalizedModel
       )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
+      // 相容 gemini-3.5-flash-lite：不傳 temperature/topK/topP/penalty，且明確指定 role: "user"
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -504,6 +511,7 @@ export async function scanMedicalDocumentWithVision(
         body: JSON.stringify({
           contents: [
             {
+              role: "user",
               parts: [
                 { text: buildMultimodalPrompt(targetField) },
                 {
@@ -516,7 +524,6 @@ export async function scanMedicalDocumentWithVision(
             },
           ],
           generationConfig: {
-            temperature: 0.1,
             responseMimeType: "application/json",
             responseSchema: GEMINI_RESPONSE_SCHEMA,
           },
@@ -526,37 +533,80 @@ export async function scanMedicalDocumentWithVision(
       if (!res.ok) {
         const errBody = await res.json().catch(() => null);
         const msg = errBody?.error?.message || `HTTP ${res.status}`;
+        if (res.status === 404) {
+          throw new Error(
+            `找不到模型「${normalizedModel}」（${msg}）。請於上方「Vision 設定」確認模型名稱（預設為 ${DEFAULT_VISION_MODEL}）。`
+          );
+        }
         if (res.status === 400 || res.status === 403) {
-          throw new Error(`Gemini API 金鑰無效或無權限（${msg}），請重新確認金鑰。`);
+          throw new Error(
+            `Gemini API 請求或金鑰驗證失敗（HTTP ${res.status}：${msg}）。${
+              isPdf ? "若上傳的是加密或損毀之 PDF，請解除密碼或改用截圖上傳。" : "請確認 API Key 是否正確。"
+            }`
+          );
+        }
+        if (res.status === 413) {
+          throw new Error(
+            "檔案編碼後體積過大遭 API 拒收（HTTP 413），建議壓縮圖片或拆分 PDF 關鍵頁面後重新上傳。"
+          );
         }
         if (res.status === 429) {
-          throw new Error("Gemini API 請求過於頻繁或超過免費額度上限，請稍候 30 秒後再試。");
+          throw new Error(
+            `Gemini API 請求過於頻繁或超過額度上限（HTTP 429：${msg}），請稍候 30 秒後再試。`
+          );
         }
-        throw new Error(`多模態視覺解析失敗（${msg}）。`);
+        throw new Error(`多模態視覺解析失敗（HTTP ${res.status}：${msg}）。`);
       }
 
       const data = await res.json();
+      const candidate = data?.candidates?.[0];
+      const finishReason: string | undefined = candidate?.finishReason;
+
+      if (!candidate) {
+        const blockReason = data?.promptFeedback?.blockReason;
+        throw new Error(
+          blockReason
+            ? `模型拒絕處理此檔案（原因：${blockReason}），請確認圖片內容清晰且未含異常遮蔽。`
+            : "視覺模型未回傳有效候選結果，請確認檔案未加密且內容清晰可見。"
+        );
+      }
+
       const rawText: string =
-        data?.candidates?.[0]?.content?.parts
+        candidate?.content?.parts
           ?.map((p: { text?: string }) => p.text || "")
           .join("")
           .trim() || "";
 
+      if (finishReason === "MAX_TOKENS") {
+        throw new Error(
+          `模型輸出因${isPdf ? " PDF 頁數過多或條款過長" : "單據文字量過大"}遭到截斷（finishReason: MAX_TOKENS），無法組成完整結構化 JSON。建議將 PDF 拆分為單頁或僅上傳關鍵條款／收據頁後重試。`
+        );
+      }
+
       if (!rawText) {
         throw new Error(
-          "視覺模型未回傳可解析內容，請確認圖片或 PDF 清晰可見且未受加密保護。"
+          `視覺模型未回傳文字內容（finishReason: ${finishReason || "UNKNOWN"}），請確認檔案未受加密保護且影像清晰。`
         );
       }
 
       try {
         parsedJson = JSON.parse(rawText);
       } catch {
-        // 嘗試擷取 JSON 區段
         const match = rawText.match(/\{[\s\S]*\}/);
         if (!match) {
-          throw new Error("模型回傳格式非預期 JSON，請重試一次。");
+          throw new Error(
+            `模型回傳內容非完整 JSON（finishReason: ${finishReason || "UNKNOWN"}），可能是${
+              isPdf ? "多頁 PDF 內容過長導致回應不完整" : "影像過於複雜"
+            }，建議拆分頁面後重試。`
+          );
         }
-        parsedJson = JSON.parse(match[0]);
+        try {
+          parsedJson = JSON.parse(match[0]);
+        } catch {
+          throw new Error(
+            `模型回傳的 JSON 結構不完整或遭截斷（finishReason: ${finishReason || "UNKNOWN"}），建議縮小檔案頁數後重試。`
+          );
+        }
       }
     }
 
@@ -569,12 +619,16 @@ export async function scanMedicalDocumentWithVision(
       piiMaskedCount,
       fileName: file.name,
       mimeType,
-      modelUsed: config.model,
+      modelUsed: activeModel,
     };
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new Error(
-        "多模態視覺解析逾時（超過 45 秒），建議檢查網路連線或縮小檔案體積後重試。"
+        `多模態視覺解析逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）。${
+          isPdf
+            ? "PDF 頁數較多或檔案較大時容易逾時，建議僅抽取關鍵 1～5 頁（如手術條款或收據頁）再上傳。"
+            : "請檢查網路連線或縮小圖片體積後重試。"
+        }`
       );
     }
     throw err;

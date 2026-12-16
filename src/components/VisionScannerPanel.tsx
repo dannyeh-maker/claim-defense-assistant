@@ -25,11 +25,12 @@ import {
   scanMedicalDocumentWithVision,
   validateVisionFile,
 } from "@/lib/visionScanner";
-import type {
-  VisionConnectionMode,
-  VisionModelId,
-  VisionScanResult,
-  VisionTargetField,
+import {
+  DEFAULT_VISION_MODEL,
+  type VisionConnectionMode,
+  type VisionModelId,
+  type VisionScanResult,
+  type VisionTargetField,
 } from "@/types/vision";
 
 const SESSION_KEY_API = "claim_vision_session_gemini_key";
@@ -38,6 +39,7 @@ const SESSION_KEY_MODE = "claim_vision_session_mode";
 const SESSION_KEY_MODEL = "claim_vision_session_model";
 
 interface VisionScannerPanelProps {
+  onAutoFill: (targetField: VisionTargetField, redactedText: string) => void;
   onConfirmApply: (targetField: VisionTargetField, editedRedactedText: string) => void;
 }
 
@@ -63,13 +65,16 @@ const TARGET_FIELD_OPTIONS: Array<{
   },
 ];
 
-export function VisionScannerPanel({ onConfirmApply }: VisionScannerPanelProps) {
+export function VisionScannerPanel({
+  onAutoFill,
+  onConfirmApply,
+}: VisionScannerPanelProps) {
   const [targetField, setTargetField] = useState<VisionTargetField>("medicalDocs");
   const [connectionMode, setConnectionMode] =
     useState<VisionConnectionMode>("direct_gemini");
   const [apiKey, setApiKey] = useState("");
   const [customEndpoint, setCustomEndpoint] = useState("/api/scan-document");
-  const [model, setModel] = useState<VisionModelId>("gemini-2.5-flash");
+  const [model, setModel] = useState<VisionModelId>(DEFAULT_VISION_MODEL);
   const [showSettings, setShowSettings] = useState(false);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -94,12 +99,16 @@ export function VisionScannerPanel({ onConfirmApply }: VisionScannerPanelProps) 
       if (savedMode === "direct_gemini" || savedMode === "custom_endpoint") {
         setConnectionMode(savedMode);
       }
-      if (
-        savedModel === "gemini-2.5-flash" ||
-        savedModel === "gemini-2.5-pro" ||
-        savedModel === "gemini-1.5-pro"
-      ) {
-        setModel(savedModel);
+      if (savedModel && savedModel.trim()) {
+        // 若先前分頁殘留已停用之舊模型名稱，自動遷移至預設 gemini-3.5-flash-lite
+        const migrated =
+          savedModel.trim() === "gemini-2.5-flash"
+            ? DEFAULT_VISION_MODEL
+            : savedModel.trim();
+        setModel(migrated);
+        if (migrated !== savedModel.trim()) {
+          window.sessionStorage.setItem(SESSION_KEY_MODEL, migrated);
+        }
       }
     } catch {
       // Ignore storage access errors
@@ -193,10 +202,12 @@ export function VisionScannerPanel({ onConfirmApply }: VisionScannerPanelProps) 
         connectionMode,
         apiKey,
         customEndpoint,
-        model,
+        model: model.trim() || DEFAULT_VISION_MODEL,
       });
       setScanResult(res);
       setEditableSummary(res.redactedEditableSummary);
+      // 解析完成後立即自動填入下方「三、案件文件文字主分析區」對應欄位
+      onAutoFill(targetField, res.redactedEditableSummary);
     } catch (err) {
       setScanError(
         err instanceof Error ? err.message : "多模態視覺解析發生未預期錯誤，請稍後重試。"
@@ -347,17 +358,21 @@ export function VisionScannerPanel({ onConfirmApply }: VisionScannerPanelProps) 
 
             <div>
               <label className="block text-[11px] font-bold text-indigo-900">
-                視覺解析模型
+                視覺解析模型（可自行輸入覆寫，預設 {DEFAULT_VISION_MODEL}）
               </label>
-              <select
+              <input
+                type="text"
+                list="vision-model-presets"
                 value={model}
-                onChange={(e) => updateModel(e.target.value as VisionModelId)}
-                className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="gemini-2.5-flash">gemini-2.5-flash（推薦・快速高精準）</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro（複雜手寫／多欄收據）</option>
-                <option value="gemini-1.5-pro">gemini-1.5-pro（經典多模態）</option>
-              </select>
+                onChange={(e) => updateModel(e.target.value)}
+                placeholder={DEFAULT_VISION_MODEL}
+                className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+              />
+              <datalist id="vision-model-presets">
+                <option value="gemini-3.5-flash-lite" />
+                <option value="gemini-2.5-pro" />
+                <option value="gemini-1.5-pro" />
+              </datalist>
             </div>
           </div>
 
@@ -771,9 +786,9 @@ export function VisionScannerPanel({ onConfirmApply }: VisionScannerPanelProps) 
                 人工覆核修正區（已自動遮罩個資，可直接修改任何字詞或金額）
               </label>
               <p className="mt-0.5 text-[11px] text-slate-600">
-                核對無誤後點下方「確認帶入理賠分析」，系統會自動填入「
+                解析內容已自動填入下方「
                 {TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label}
-                」並立即執行理賠攻防分析。
+                」欄位；您可在此微調字詞或金額後，點擊「確認帶入理賠分析」同步覆寫並立即啟動攻防分析。
               </p>
               <textarea
                 id="vision-editable-review"
