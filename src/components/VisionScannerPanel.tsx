@@ -25,8 +25,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { redactPiiText } from "@/lib/piiRedactor";
+import { DEFAULT_PROXY_ENDPOINT, HAS_CONFIGURED_PROXY } from "@/lib/visionConfig";
 import {
   MAX_VISION_FILE_BYTES,
+  VisionProxyError,
   scanMedicalDocumentWithVision,
   validateVisionFile,
 } from "@/lib/visionScanner";
@@ -41,6 +43,7 @@ import {
 
 const SESSION_KEY_API = "claim_vision_session_gemini_key";
 const SESSION_KEY_ENDPOINT = "claim_vision_session_endpoint";
+const SESSION_KEY_PASSCODE = "claim_vision_session_passcode";
 const SESSION_KEY_MODE = "claim_vision_session_mode";
 const SESSION_KEY_MODEL = "claim_vision_session_model";
 
@@ -110,12 +113,17 @@ export function VisionScannerPanel({
   onConfirmApply,
 }: VisionScannerPanelProps) {
   const [targetField, setTargetField] = useState<VisionTargetField>("medicalDocs");
-  const [connectionMode, setConnectionMode] =
-    useState<VisionConnectionMode>("direct_gemini");
+  // 若已設定環境變數 NEXT_PUBLIC_PROXY_ENDPOINT，預設啟用團隊中繼模式（免手動輸入 API Key）
+  const [connectionMode, setConnectionMode] = useState<VisionConnectionMode>(
+    HAS_CONFIGURED_PROXY ? "proxy_endpoint" : "direct_gemini"
+  );
   const [apiKey, setApiKey] = useState("");
-  const [customEndpoint, setCustomEndpoint] = useState("/api/scan-document");
+  const [proxyEndpoint, setProxyEndpoint] = useState(DEFAULT_PROXY_ENDPOINT);
+  const [teamPasscode, setTeamPasscode] = useState("");
   const [model, setModel] = useState<VisionModelId>(DEFAULT_VISION_MODEL);
+  // 已設定中繼端時預設收合設定面板，不干擾同事操作
   const [showSettings, setShowSettings] = useState(false);
+  const [proxyFailedFallback, setProxyFailedFallback] = useState(false);
 
   const [queue, setQueue] = useState<VisionQueueItem[]>([]);
   const queueRef = useRef<VisionQueueItem[]>([]);
@@ -133,12 +141,16 @@ export function VisionScannerPanel({
       window.localStorage.removeItem("claim_assistant_gemini_key");
       const savedKey = window.sessionStorage.getItem(SESSION_KEY_API);
       const savedEndpoint = window.sessionStorage.getItem(SESSION_KEY_ENDPOINT);
+      const savedPasscode = window.sessionStorage.getItem(SESSION_KEY_PASSCODE);
       const savedMode = window.sessionStorage.getItem(SESSION_KEY_MODE);
       const savedModel = window.sessionStorage.getItem(SESSION_KEY_MODEL);
       if (savedKey) setApiKey(savedKey);
-      if (savedEndpoint) setCustomEndpoint(savedEndpoint);
-      if (savedMode === "direct_gemini" || savedMode === "custom_endpoint") {
+      if (savedEndpoint) setProxyEndpoint(savedEndpoint);
+      if (savedPasscode) setTeamPasscode(savedPasscode);
+      if (savedMode === "proxy_endpoint" || savedMode === "direct_gemini") {
         setConnectionMode(savedMode);
+      } else if (HAS_CONFIGURED_PROXY || savedEndpoint) {
+        setConnectionMode("proxy_endpoint");
       }
       if (savedModel && savedModel.trim()) {
         const migrated =
@@ -186,10 +198,28 @@ export function VisionScannerPanel({
     }
   };
 
-  const updateCustomEndpoint = (val: string) => {
-    setCustomEndpoint(val);
+  const updateProxyEndpoint = (val: string) => {
+    setProxyEndpoint(val);
+    setProxyFailedFallback(false);
     try {
-      window.sessionStorage.setItem(SESSION_KEY_ENDPOINT, val);
+      if (val.trim()) {
+        window.sessionStorage.setItem(SESSION_KEY_ENDPOINT, val.trim());
+      } else {
+        window.sessionStorage.removeItem(SESSION_KEY_ENDPOINT);
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
+  const updateTeamPasscode = (val: string) => {
+    setTeamPasscode(val);
+    try {
+      if (val.trim()) {
+        window.sessionStorage.setItem(SESSION_KEY_PASSCODE, val.trim());
+      } else {
+        window.sessionStorage.removeItem(SESSION_KEY_PASSCODE);
+      }
     } catch {
       // Ignore
     }
@@ -299,11 +329,13 @@ export function VisionScannerPanel({
         {
           connectionMode,
           apiKey,
-          customEndpoint,
+          proxyEndpoint,
+          teamPasscode,
           model: model.trim() || DEFAULT_VISION_MODEL,
         }
       );
 
+      setProxyFailedFallback(false);
       setQueue((prev) => {
         const next = prev.map((item) =>
           item.id === itemId
@@ -319,6 +351,13 @@ export function VisionScannerPanel({
         err instanceof Error
           ? err.message
           : "多模態視覺解析發生未預期錯誤，請稍後重試。";
+
+      // 若中繼端點失效或驗證失敗，自動展開備援設定讓同事可立即輸入暗號或暫用個人 API Key
+      if (err instanceof VisionProxyError) {
+        setProxyFailedFallback(true);
+        setShowSettings(true);
+      }
+
       setQueue((prev) =>
         prev.map((item) =>
           item.id === itemId
@@ -336,10 +375,18 @@ export function VisionScannerPanel({
       return;
     }
 
+    if (connectionMode === "proxy_endpoint" && !proxyEndpoint.trim()) {
+      setShowSettings(true);
+      setQueueWarning(
+        "尚未設定團隊中繼端點網址（NEXT_PUBLIC_PROXY_ENDPOINT），請於上方填入中繼端網址，或切換「備援：手動輸入 API Key」模式。"
+      );
+      return;
+    }
+
     if (connectionMode === "direct_gemini" && !apiKey.trim()) {
       setShowSettings(true);
       setQueueWarning(
-        "尚未設定 Gemini API Key。請先於上方設定面板貼入免費金鑰（僅暫存於 sessionStorage）後再開始批次解析。"
+        "尚未設定團隊中繼端點，亦尚未輸入備援 Gemini API Key。請先於上方設定面板貼入免費金鑰（僅暫存於 sessionStorage）或填入團隊中繼端網址。"
       );
       return;
     }
@@ -424,10 +471,10 @@ export function VisionScannerPanel({
     [queue]
   );
 
-  const isConfigured =
-    connectionMode === "custom_endpoint"
-      ? Boolean(customEndpoint.trim())
-      : Boolean(apiKey.trim());
+  const hasActiveProxy =
+    connectionMode === "proxy_endpoint" && Boolean(proxyEndpoint.trim());
+
+  const isConfigured = hasActiveProxy || Boolean(apiKey.trim());
 
   const handleMergeAndAnalyze = () => {
     const safeText = redactPiiText(mergedDraft.trim()).redactedText;
@@ -471,24 +518,42 @@ export function VisionScannerPanel({
           type="button"
           onClick={() => setShowSettings((v) => !v)}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-            isConfigured
+            hasActiveProxy && !proxyFailedFallback
               ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-              : "border-indigo-300 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+              : isConfigured
+                ? "border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                : "border-indigo-300 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
           }`}
         >
-          {isConfigured ? (
+          {hasActiveProxy && !proxyFailedFallback ? (
+            <>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              團隊中繼已連線（免輸入金鑰）
+            </>
+          ) : isConfigured ? (
             <>
               <Settings2 className="h-3.5 w-3.5" />
-              Vision 設定（已就緒：{model || DEFAULT_VISION_MODEL}）
+              備援 API Key 已就緒（{model || DEFAULT_VISION_MODEL}）
             </>
           ) : (
             <>
               <KeyRound className="h-3.5 w-3.5" />
-              設定 Vision API 金鑰 / 端點
+              連線設定（中繼端點／備援 API Key）
             </>
           )}
         </button>
       </div>
+
+      {/* 中繼端點未設定或失效時之友善備援提示 */}
+      {proxyFailedFallback && (
+        <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <p className="leading-relaxed">
+            <strong>中繼端點目前無法連線或驗證未通過：</strong>
+            已自動展開下方備援設定面板，請確認「團隊存取暗號」是否正確，或點選切換為「<strong>備援：手動輸入個人 API Key</strong>」即可立即繼續解析。
+          </p>
+        </div>
+      )}
 
       {/* 個資安全提醒橫幅 */}
       <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
@@ -500,12 +565,12 @@ export function VisionScannerPanel({
         </p>
       </div>
 
-      {/* API Key (sessionStorage) / Custom Endpoint 設定面板 */}
-      {showSettings && (
+      {/* 團隊中繼端點 / 備援 API Key (sessionStorage) 設定面板 */}
+      {(showSettings || (!isConfigured && !hasActiveProxy)) && (
         <div className="mt-3.5 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs text-indigo-950">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-indigo-900">
-              多模態視覺 API 連線設定（雙模式相容：靜態部署 / 全端路由）
+              多模態視覺連線設定（團隊中繼免金鑰模式 ／ 個人 API Key 備援模式）
             </span>
             <a
               href="https://aistudio.google.com/apikey"
@@ -513,11 +578,22 @@ export function VisionScannerPanel({
               rel="noreferrer"
               className="font-bold text-indigo-700 underline hover:text-indigo-900"
             >
-              前往 Google AI Studio 免費取得 Gemini API Key ↗
+              前往 Google AI Studio 免費取得備援 Gemini API Key ↗
             </a>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => updateConnectionMode("proxy_endpoint")}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                connectionMode === "proxy_endpoint"
+                  ? "border-emerald-700 bg-emerald-700 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              團隊中繼後端（免輸入 API Key・推薦）
+            </button>
             <button
               type="button"
               onClick={() => updateConnectionMode("direct_gemini")}
@@ -527,45 +603,48 @@ export function VisionScannerPanel({
                   : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
-              靜態部署直連 Google Vision API（sessionStorage 暫存）
-            </button>
-            <button
-              type="button"
-              onClick={() => updateConnectionMode("custom_endpoint")}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                connectionMode === "custom_endpoint"
-                  ? "border-indigo-700 bg-indigo-700 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              自訂後端 API Endpoint（如 /api/scan-document）
+              備援：手動輸入個人 API Key（僅暫存 sessionStorage）
             </button>
           </div>
 
           <div className="mt-3 grid gap-3 md:grid-cols-3">
-            {connectionMode === "direct_gemini" ? (
+            {connectionMode === "proxy_endpoint" ? (
+              <>
+                <div>
+                  <label className="block text-[11px] font-bold text-indigo-900">
+                    中繼端點網址（由伺服器端帶入 GEMINI_API_KEY）
+                  </label>
+                  <input
+                    type="text"
+                    value={proxyEndpoint}
+                    onChange={(e) => updateProxyEndpoint(e.target.value)}
+                    placeholder="例如：https://your-worker.workers.dev"
+                    className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-indigo-900">
+                    團隊存取暗號（選填・防外部濫用）
+                  </label>
+                  <input
+                    type="password"
+                    value={teamPasscode}
+                    onChange={(e) => updateTeamPasscode(e.target.value)}
+                    placeholder="若中繼端有設暗號請輸入（X-Team-Passcode）"
+                    className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </>
+            ) : (
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-bold text-indigo-900">
-                  Gemini API Key（僅暫存於本次分頁 sessionStorage，關閉即自動清除，不寫入 localStorage）
+                  備援 Gemini API Key（僅暫存於本次分頁 sessionStorage，關閉即自動清除，絕不寫入 localStorage 或 Git）
                 </label>
                 <input
                   type="password"
                   value={apiKey}
                   onChange={(e) => updateApiKey(e.target.value)}
                   placeholder="貼上您的 Gemini API Key（例如：AIzaSy...）"
-                  className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            ) : (
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-indigo-900">
-                  自訂後端代理端點 URL（全端部署時後端以環境變數 GEMINI_API_KEY 轉發）
-                </label>
-                <input
-                  type="text"
-                  value={customEndpoint}
-                  onChange={(e) => updateCustomEndpoint(e.target.value)}
-                  placeholder="/api/scan-document"
                   className="mt-1 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -591,15 +670,17 @@ export function VisionScannerPanel({
             </div>
           </div>
 
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setShowSettings(false)}
-              className="rounded-lg bg-indigo-700 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-800"
-            >
-              收合設定
-            </button>
-          </div>
+          {isConfigured && (
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                className="rounded-lg bg-indigo-700 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-800"
+              >
+                完成並收合設定
+              </button>
+            </div>
+          )}
         </div>
       )}
 

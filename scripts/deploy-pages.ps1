@@ -1,7 +1,13 @@
 ﻿# 一鍵重建並部署至 GitHub Pages（gh-pages 分支）
+# 若有部署團隊中繼端點，可先設定環境變數再執行本腳本：
+#   $env:NEXT_PUBLIC_PROXY_ENDPOINT = "https://your-worker.workers.dev"
 $ErrorActionPreference = "Stop"
 $env:PATH = "C:\Program Files\nodejs;" + $env:PATH
 $env:NEXT_PUBLIC_BASE_PATH = "/claim-defense-assistant"
+
+if ($env:NEXT_PUBLIC_PROXY_ENDPOINT) {
+  Write-Host "偵測到團隊中繼端點：$($env:NEXT_PUBLIC_PROXY_ENDPOINT)（同事將免輸入 API Key）" -ForegroundColor Green
+}
 
 Write-Host "1/3 正在建置靜態網頁..." -ForegroundColor Cyan
 & "C:\Program Files\nodejs\npm.cmd" run build

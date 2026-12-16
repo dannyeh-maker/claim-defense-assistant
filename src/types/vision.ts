@@ -18,7 +18,7 @@ export type ReceiptItemCategory =
 
 export type VisionTargetField = "policyClause" | "medicalDocs" | "insurerNotice";
 
-export type VisionConnectionMode = "direct_gemini" | "custom_endpoint";
+export type VisionConnectionMode = "proxy_endpoint" | "direct_gemini";
 
 export const DEFAULT_VISION_MODEL = "gemini-3.5-flash-lite";
 export const MAX_VISION_QUEUE_FILES = 8;
@@ -93,6 +93,7 @@ export interface VisionScanResult {
 export interface VisionScanConfig {
   connectionMode: VisionConnectionMode;
   apiKey: string;
-  customEndpoint: string;
+  proxyEndpoint: string;
+  teamPasscode?: string;
   model: VisionModelId;
 }

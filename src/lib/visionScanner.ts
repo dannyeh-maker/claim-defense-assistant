@@ -12,6 +12,15 @@ import {
 
 export const MAX_VISION_FILE_BYTES = 10 * 1024 * 1024; // 10MB
 
+export class VisionProxyError extends Error {
+  readonly isAuthError: boolean;
+  constructor(message: string, isAuthError = false) {
+    super(message);
+    this.name = "VisionProxyError";
+    this.isAuthError = isAuthError;
+  }
+}
+
 export const ALLOWED_VISION_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -438,11 +447,78 @@ export function formatVisionResultToSummary(s: StructuredMedicalScan): string {
   return redactPiiText(lines.join("\n").trim()).redactedText;
 }
 
+function parseGeminiRawResponse(
+  data: Record<string, unknown>,
+  isPdf: boolean
+): unknown {
+  // 若中繼端已直接回傳結構化物件（含 documentMeta）則直接採用
+  if (data && typeof data === "object" && "documentMeta" in data) {
+    return data;
+  }
+
+  const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+  const candidate = candidates[0] as
+    | {
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string }> };
+      }
+    | undefined;
+  const finishReason = candidate?.finishReason;
+
+  if (!candidate) {
+    const promptFeedback = data?.promptFeedback as { blockReason?: string } | undefined;
+    const blockReason = promptFeedback?.blockReason;
+    throw new Error(
+      blockReason
+        ? `模型拒絕處理此檔案（原因：${blockReason}），請確認圖片內容清晰且未含異常遮蔽。`
+        : "視覺模型未回傳有效候選結果，請確認檔案未加密且內容清晰可見。"
+    );
+  }
+
+  const rawText: string =
+    candidate?.content?.parts
+      ?.map((p) => p.text || "")
+      .join("")
+      .trim() || "";
+
+  if (finishReason === "MAX_TOKENS") {
+    throw new Error(
+      `模型輸出因${isPdf ? " PDF 頁數過多或條款過長" : "單據文字量過大"}遭到截斷（finishReason: MAX_TOKENS），無法組成完整結構化 JSON。建議將 PDF 拆分為單頁或僅上傳關鍵條款／收據頁後重試。`
+    );
+  }
+
+  if (!rawText) {
+    throw new Error(
+      `視覺模型未回傳文字內容（finishReason: ${finishReason || "UNKNOWN"}），請確認檔案未受加密保護且影像清晰。`
+    );
+  }
+
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const match = rawText.match(/\{[\s\S]*\}/);
+    if (!match) {
+      throw new Error(
+        `模型回傳內容非完整 JSON（finishReason: ${finishReason || "UNKNOWN"}），可能是${
+          isPdf ? "多頁 PDF 內容過長導致回應不完整" : "影像過於複雜"
+        }，建議拆分頁面後重試。`
+      );
+    }
+    try {
+      return JSON.parse(match[0]);
+    } catch {
+      throw new Error(
+        `模型回傳的 JSON 結構不完整或遭截斷（finishReason: ${finishReason || "UNKNOWN"}），建議縮小檔案頁數後重試。`
+      );
+    }
+  }
+}
+
 /**
  * 多模態視覺模型解析單據主函式：
  * 支援兩種安全模式：
- * 1. custom_endpoint：呼叫使用者自訂後端端點（例如全端部署時之 /api/scan-document）
- * 2. direct_gemini：靜態部署（GitHub Pages）下，使用僅存於 sessionStorage 的暫存 API Key 直連 Google Gemini REST API
+ * 1. proxy_endpoint（團隊預設免金鑰模式）：傳送至中繼後端，由伺服器端 GEMINI_API_KEY 代呼叫，並可附帶 X-Team-Passcode 驗證
+ * 2. direct_gemini（備援直連模式）：使用僅存於 sessionStorage 的暫存 API Key 直連 Google Gemini REST API
  */
 export async function scanMedicalDocumentWithVision(
   file: File,
@@ -456,7 +532,7 @@ export async function scanMedicalDocumentWithVision(
 
   const mimeType = resolveFileMimeType(file);
   const base64Data = await fileToBase64(file);
-  const activeModel = config.model.trim() || DEFAULT_VISION_MODEL;
+  const activeModel = (config.model.trim() || DEFAULT_VISION_MODEL).replace(/^models\//, "");
   const isPdf = mimeType === "application/pdf";
 
   const controller = new AbortController();
@@ -466,41 +542,72 @@ export async function scanMedicalDocumentWithVision(
   try {
     let parsedJson: unknown;
 
-    if (config.connectionMode === "custom_endpoint") {
-      const endpoint = config.customEndpoint.trim() || "/api/scan-document";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          fileBase64: base64Data,
-          mimeType,
-          fileName: file.name,
-          targetField,
-          model: activeModel,
-        }),
-      });
-
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null);
-        throw new Error(
-          errBody?.error ||
-            `自訂 API 端點回應失敗（HTTP ${res.status}），請確認後端服務與 GEMINI_API_KEY 設定。`
+    if (config.connectionMode === "proxy_endpoint") {
+      const endpoint = config.proxyEndpoint.trim();
+      if (!endpoint) {
+        throw new VisionProxyError(
+          "尚未設定團隊中繼端點網址（NEXT_PUBLIC_PROXY_ENDPOINT），請改用備援「手動輸入 API Key」模式或填入中繼端網址。"
         );
       }
 
-      parsedJson = await res.json();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (config.teamPasscode && config.teamPasscode.trim()) {
+        headers["X-Team-Passcode"] = config.teamPasscode.trim();
+      }
+
+      let res: Response;
+      try {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            fileBase64: base64Data,
+            mimeType,
+            fileName: file.name,
+            targetField,
+            model: activeModel,
+            prompt: buildMultimodalPrompt(targetField),
+            responseSchema: GEMINI_RESPONSE_SCHEMA,
+          }),
+        });
+      } catch (networkErr) {
+        if (networkErr instanceof DOMException && networkErr.name === "AbortError") {
+          throw networkErr;
+        }
+        throw new VisionProxyError(
+          `無法連線至團隊中繼端點（${endpoint}），可能服務暫時維護或跨網域設定未開通；您可立即切換下方備援模式貼入個人 Gemini API Key 繼續使用。`
+        );
+      }
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const msg = errBody?.error?.message || errBody?.error || `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) {
+          throw new VisionProxyError(
+            `中繼端點驗證失敗（${msg}）。請確認「團隊存取暗號（Access Passcode）」是否輸入正確，或改用個人備援 API Key。`,
+            true
+          );
+        }
+        throw new VisionProxyError(
+          `團隊中繼端點回應異常（HTTP ${res.status}：${msg}）。您可於下方切換備援模式貼入個人 Gemini API Key 繼續使用。`
+        );
+      }
+
+      const rawProxyData = (await res.json()) as Record<string, unknown>;
+      parsedJson = parseGeminiRawResponse(rawProxyData, isPdf);
     } else {
       const cleanKey = config.apiKey.trim();
       if (!cleanKey) {
         throw new Error(
-          "尚未設定 Gemini API Key。請點選上方「設定 Vision API 金鑰（僅暫存於本次分頁 sessionStorage）」並貼入免費金鑰後再解析。"
+          "尚未設定 Gemini API Key。請點選上方設定並貼入免費金鑰（僅暫存於本次分頁 sessionStorage）後再解析。"
         );
       }
 
-      const normalizedModel = activeModel.replace(/^models\//, "");
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        normalizedModel
+        activeModel
       )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
       // 相容 gemini-3.5-flash-lite：不傳 temperature/topK/topP/penalty，且明確指定 role: "user"
@@ -535,7 +642,7 @@ export async function scanMedicalDocumentWithVision(
         const msg = errBody?.error?.message || `HTTP ${res.status}`;
         if (res.status === 404) {
           throw new Error(
-            `找不到模型「${normalizedModel}」（${msg}）。請於上方「Vision 設定」確認模型名稱（預設為 ${DEFAULT_VISION_MODEL}）。`
+            `找不到模型「${activeModel}」（${msg}）。請於上方設定確認模型名稱（預設為 ${DEFAULT_VISION_MODEL}）。`
           );
         }
         if (res.status === 400 || res.status === 403) {
@@ -558,56 +665,8 @@ export async function scanMedicalDocumentWithVision(
         throw new Error(`多模態視覺解析失敗（HTTP ${res.status}：${msg}）。`);
       }
 
-      const data = await res.json();
-      const candidate = data?.candidates?.[0];
-      const finishReason: string | undefined = candidate?.finishReason;
-
-      if (!candidate) {
-        const blockReason = data?.promptFeedback?.blockReason;
-        throw new Error(
-          blockReason
-            ? `模型拒絕處理此檔案（原因：${blockReason}），請確認圖片內容清晰且未含異常遮蔽。`
-            : "視覺模型未回傳有效候選結果，請確認檔案未加密且內容清晰可見。"
-        );
-      }
-
-      const rawText: string =
-        candidate?.content?.parts
-          ?.map((p: { text?: string }) => p.text || "")
-          .join("")
-          .trim() || "";
-
-      if (finishReason === "MAX_TOKENS") {
-        throw new Error(
-          `模型輸出因${isPdf ? " PDF 頁數過多或條款過長" : "單據文字量過大"}遭到截斷（finishReason: MAX_TOKENS），無法組成完整結構化 JSON。建議將 PDF 拆分為單頁或僅上傳關鍵條款／收據頁後重試。`
-        );
-      }
-
-      if (!rawText) {
-        throw new Error(
-          `視覺模型未回傳文字內容（finishReason: ${finishReason || "UNKNOWN"}），請確認檔案未受加密保護且影像清晰。`
-        );
-      }
-
-      try {
-        parsedJson = JSON.parse(rawText);
-      } catch {
-        const match = rawText.match(/\{[\s\S]*\}/);
-        if (!match) {
-          throw new Error(
-            `模型回傳內容非完整 JSON（finishReason: ${finishReason || "UNKNOWN"}），可能是${
-              isPdf ? "多頁 PDF 內容過長導致回應不完整" : "影像過於複雜"
-            }，建議拆分頁面後重試。`
-          );
-        }
-        try {
-          parsedJson = JSON.parse(match[0]);
-        } catch {
-          throw new Error(
-            `模型回傳的 JSON 結構不完整或遭截斷（finishReason: ${finishReason || "UNKNOWN"}），建議縮小檔案頁數後重試。`
-          );
-        }
-      }
+      const data = (await res.json()) as Record<string, unknown>;
+      parsedJson = parseGeminiRawResponse(data, isPdf);
     }
 
     const { structured, piiMaskedCount } = sanitizeAndVerifyStructured(parsedJson);
