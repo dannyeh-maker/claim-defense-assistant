@@ -27,6 +27,7 @@ import { ResultSections } from "@/components/ResultSections";
 import { VisionScannerPanel } from "@/components/VisionScannerPanel";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
 import { analyzeClaim } from "@/lib/analyzer";
+import { APP_VERSION_LABEL } from "@/lib/appVersion";
 import {
   deleteCaseRecord,
   loadSavedCases,
@@ -441,9 +442,14 @@ export function WorkbenchClient() {
           <div className="flex items-center gap-3">
             <BrandLogo className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
             <div>
-              <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                理賠攻防與權益健檢助手
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                  理賠攻防與權益健檢助手
+                </h1>
+                <span className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-800">
+                  {APP_VERSION_LABEL}
+                </span>
+              </div>
               <p className="text-[11px] text-slate-500">
                 Multimodal Vision 單據解析 → 個資去識別化 → 條款優先拆解 → 談判話稿與申覆草稿
               </p>
