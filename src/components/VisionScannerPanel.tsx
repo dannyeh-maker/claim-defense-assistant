@@ -47,7 +47,8 @@ const SESSION_KEY_PASSCODE = "claim_vision_session_passcode";
 const SESSION_KEY_MODE = "claim_vision_session_mode";
 const SESSION_KEY_MODEL = "claim_vision_session_model";
 
-const BATCH_CONCURRENCY = 2;
+// 逐檔安全佇列（一次 1 檔），避免多張大圖／PDF 同時送出造成中繼端記憶體爆量或逾時
+const BATCH_CONCURRENCY = 1;
 
 interface VisionScannerPanelProps {
   onAutoFill: (targetField: VisionTargetField, redactedText: string) => void;
@@ -509,7 +510,7 @@ export function VisionScannerPanel({
               </span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              可一次多選或分次連續拍照加入多頁保單、多張收據與診斷書，2 併發安全佇列解析並一鍵合併帶入分析。
+              可一次多選或分次連續拍照加入多頁保單、多張收據與診斷書，採逐檔安全佇列解析（單檔失敗不中斷其餘檔案）並一鍵合併帶入分析。
             </p>
           </div>
         </div>

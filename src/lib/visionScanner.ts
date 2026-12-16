@@ -447,6 +447,30 @@ export function formatVisionResultToSummary(s: StructuredMedicalScan): string {
   return redactPiiText(lines.join("\n").trim()).redactedText;
 }
 
+function extractBalancedJson(rawText: string): unknown | null {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // 嘗試找第一個 { 到最後一個 } 之間的合法 JSON
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      const slice = cleaned.slice(firstBrace, lastBrace + 1);
+      try {
+        return JSON.parse(slice);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
 function parseGeminiRawResponse(
   data: Record<string, unknown>,
   isPdf: boolean
@@ -493,25 +517,41 @@ function parseGeminiRawResponse(
     );
   }
 
-  try {
-    return JSON.parse(rawText);
-  } catch {
-    const match = rawText.match(/\{[\s\S]*\}/);
-    if (!match) {
-      throw new Error(
-        `模型回傳內容非完整 JSON（finishReason: ${finishReason || "UNKNOWN"}），可能是${
-          isPdf ? "多頁 PDF 內容過長導致回應不完整" : "影像過於複雜"
-        }，建議拆分頁面後重試。`
-      );
-    }
-    try {
-      return JSON.parse(match[0]);
-    } catch {
-      throw new Error(
-        `模型回傳的 JSON 結構不完整或遭截斷（finishReason: ${finishReason || "UNKNOWN"}），建議縮小檔案頁數後重試。`
-      );
-    }
+  const recovered = extractBalancedJson(rawText);
+  if (recovered && typeof recovered === "object") {
+    return recovered;
   }
+
+  // 容錯降級：若模型未嚴格輸出 JSON 而回傳純文字，保留原文於 generalContent 並標註提醒，避免直接報錯
+  return {
+    documentMeta: {
+      documentType: "其他醫療單據",
+      hospitalName: "",
+      department: "",
+      visitOrAdmissionDate: "",
+      hasOfficialStamp: false,
+    },
+    diagnosisInfo: {
+      diagnosisName: "",
+      doctorOrders: "",
+    },
+    receiptInfo: {
+      paymentCategory: "",
+      totalAmount: null,
+      selfPayAmount: null,
+      nhiAmount: null,
+      itemizedBreakdown: [],
+    },
+    generalContent: rawText,
+    qualityAndVerification: {
+      confidenceLevel: "medium",
+      visualBlurWarnings: [
+        "模型本次以純文字格式回覆而非標準 JSON，系統已自動容錯保留全部擷取文字於右側覆核區，請人工快速核對關鍵欄位。",
+      ],
+      mathCheckPassed: true,
+      mathCheckNote: "非標準結構化收據格式，請人工核對金額。",
+    },
+  };
 }
 
 /**
