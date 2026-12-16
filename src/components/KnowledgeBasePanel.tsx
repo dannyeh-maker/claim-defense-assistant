@@ -1,9 +1,10 @@
 "use client";
 
-import { BookOpen, FileText, Gavel, Scale, Search, Tag } from "lucide-react";
+import { ArrowRight, BookOpen, FileText, FlaskConical, Gavel, Scale, Search, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
+import { BUILT_IN_CASES } from "@/data/cases";
 import { COMMON_DISPUTE_TOPICS, KNOWLEDGE_BASE } from "@/data/knowledgeBase";
-import type { KnowledgeItemType } from "@/types/claim";
+import type { BuiltInCase, KnowledgeItemType } from "@/types/claim";
 
 const TYPE_META: Record<
   KnowledgeItemType,
@@ -36,7 +37,11 @@ const TYPE_META: Record<
   },
 };
 
-export function KnowledgeBasePanel() {
+interface KnowledgeBasePanelProps {
+  onLoadCase?: (item: BuiltInCase) => void;
+}
+
+export function KnowledgeBasePanel({ onLoadCase }: KnowledgeBasePanelProps) {
   const [query, setQuery] = useState("");
   const [filterType, setFilterType] = useState<"all" | KnowledgeItemType>("all");
 
@@ -67,6 +72,56 @@ export function KnowledgeBasePanel() {
 
   return (
     <div className="space-y-6">
+      {/* 4 組實戰示範案例（從首頁移入，支援一鍵載入工作台分析） */}
+      {onLoadCase && (
+        <section className="rounded-2xl border border-brand-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="h-4 w-4 text-brand-700" />
+            <h2 className="text-base font-bold text-slate-900">
+              內建 4 組實戰示範案例（點擊一鍵載入工作台並自動分析）
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            內含模擬個資與真實爭議情境，方便顧問教學與功能演練。
+          </p>
+          <div className="mt-3.5 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {BUILT_IN_CASES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onLoadCase(item)}
+                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-left transition hover:border-brand-400 hover:bg-white"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="rounded bg-brand-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                      {item.code}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-700" />
+                  </div>
+                  <h3 className="mt-2 text-xs font-bold leading-snug text-slate-900">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-slate-600">
+                    {item.summary}
+                  </p>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1">
+                  {item.tags.slice(0, 3).map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Search & Filter Bar */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

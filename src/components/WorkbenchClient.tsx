@@ -2,10 +2,10 @@
 
 import {
   AlertCircle,
-  ArrowRight,
   BookOpen,
   ClipboardCheck,
   FileUp,
+  FlaskConical,
   Loader2,
   MessageSquareQuote,
   RotateCcw,
@@ -16,11 +16,11 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { DemoCasesModal } from "@/components/DemoCasesModal";
 import { KnowledgeBasePanel } from "@/components/KnowledgeBasePanel";
 import { NegotiationPanel } from "@/components/NegotiationPanel";
 import { ResultSections } from "@/components/ResultSections";
 import { VisionScannerPanel } from "@/components/VisionScannerPanel";
-import { BUILT_IN_CASES } from "@/data/cases";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
 import { analyzeClaim } from "@/lib/analyzer";
 import { redactAllInputs } from "@/lib/piiRedactor";
@@ -163,6 +163,7 @@ export function WorkbenchClient() {
   );
   const [scenario, setScenario] = useState<ScenarioType>("inquiry_consent");
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
+  const [demoCasesOpen, setDemoCasesOpen] = useState(false);
 
   const [policyClause, setPolicyClause] = useState("");
   const [medicalDocs, setMedicalDocs] = useState("");
@@ -390,7 +391,7 @@ export function WorkbenchClient() {
 
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
         {activeTab === "knowledge" ? (
-          <KnowledgeBasePanel />
+          <KnowledgeBasePanel onLoadCase={handleLoadCase} />
         ) : activeTab === "negotiation" ? (
           <NegotiationPanel
             guide={standaloneNegotiationGuide}
@@ -426,12 +427,22 @@ export function WorkbenchClient() {
             {/* 3 Quick Scenario Buttons */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
-                  一、選擇目前理賠情境（3 大快速情境）
-                </h2>
-                <span className="text-[11px] text-slate-500">
-                  系統將依情境動態連動下方建議文件、攻防策略與談判話稿
-                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    一、選擇目前理賠情境（3 大快速情境）
+                  </h2>
+                  <span className="text-[11px] text-slate-500">
+                    系統將依情境動態連動下方建議文件、攻防策略與談判話稿
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDemoCasesOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  載入示範案例（4 組）
+                </button>
               </div>
               <div className="mt-3 grid gap-3 md:grid-cols-3">
                 {SCENARIO_OPTIONS.map((opt) => {
@@ -475,62 +486,6 @@ export function WorkbenchClient() {
               </div>
             </section>
 
-            {/* 4 Built-in One-Click Cases */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    二、一鍵載入 4 組內建實戰測試案例
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    內含模擬個資（姓名、身分證字號、保單號、病歷號、電話、地址），點選後立即觸發個資去識別化與完整攻防健檢。
-                  </p>
-                </div>
-              </div>
-              <div className="mt-3.5 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                {BUILT_IN_CASES.map((item) => {
-                  const isSelected = activeCaseId === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleLoadCase(item)}
-                      className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
-                        isSelected
-                          ? "border-brand-700 bg-brand-50/70 ring-2 ring-brand-600/20"
-                          : "border-slate-200 bg-slate-50/50 hover:border-brand-400 hover:bg-white"
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="rounded bg-brand-800 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {item.code}
-                          </span>
-                          <ArrowRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-700" />
-                        </div>
-                        <h3 className="mt-2 text-xs font-bold leading-snug text-slate-900">
-                          {item.title}
-                        </h3>
-                        <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-slate-600">
-                          {item.summary}
-                        </p>
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap gap-1">
-                        {item.tags.slice(0, 3).map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
             {/* Multimodal Vision AI 單據視覺解析與人工覆核區 */}
             <VisionScannerPanel
               onAutoFill={handleVisionAutoFill}
@@ -542,7 +497,7 @@ export function WorkbenchClient() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    三、案件文件文字主分析區（可由上方 Vision 自動帶入，或直接貼上／匯入 .txt）
+                    二、案件文件文字主分析區（可由上方 Vision 自動帶入，或直接貼上／匯入 .txt）
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     執行分析前系統皆會再次執行個資去識別化；若尚未取得保單條款可留空，系統將明確標示原則性分析警示。
@@ -708,6 +663,13 @@ export function WorkbenchClient() {
           <p className="mx-auto mt-1 max-w-4xl">{SYSTEM_DISCLAIMER}</p>
         </footer>
       </main>
+
+      <DemoCasesModal
+        open={demoCasesOpen}
+        activeCaseId={activeCaseId}
+        onClose={() => setDemoCasesOpen(false)}
+        onSelectCase={handleLoadCase}
+      />
     </div>
   );
 }
