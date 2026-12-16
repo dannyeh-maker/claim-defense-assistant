@@ -3,19 +3,23 @@
 import {
   AlertCircle,
   BookOpen,
+  CheckCircle2,
   ClipboardCheck,
   FileUp,
   FlaskConical,
+  FolderOpen,
   Loader2,
   MessageSquareQuote,
   RotateCcw,
+  Save,
   Scale,
   ShieldCheck,
   Sparkles,
   Stethoscope,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { OpenCasesModal, SaveCaseModal } from "@/components/CaseStorageModals";
 import { DemoCasesModal } from "@/components/DemoCasesModal";
 import { KnowledgeBasePanel } from "@/components/KnowledgeBasePanel";
 import { NegotiationPanel } from "@/components/NegotiationPanel";
@@ -23,6 +27,13 @@ import { ResultSections } from "@/components/ResultSections";
 import { VisionScannerPanel } from "@/components/VisionScannerPanel";
 import { SYSTEM_DISCLAIMER } from "@/data/knowledgeBase";
 import { analyzeClaim } from "@/lib/analyzer";
+import {
+  deleteCaseRecord,
+  loadSavedCases,
+  renameCaseRecord,
+  saveCaseRecord,
+  type SavedCaseRecord,
+} from "@/lib/caseStorage";
 import { redactAllInputs } from "@/lib/piiRedactor";
 import type { AnalyzeResponse, BuiltInCase, ScenarioType } from "@/types/claim";
 import type { VisionTargetField } from "@/types/vision";
@@ -168,12 +179,24 @@ export function WorkbenchClient() {
   const [policyClause, setPolicyClause] = useState("");
   const [medicalDocs, setMedicalDocs] = useState("");
   const [insurerNotice, setInsurerNotice] = useState("");
+  const [lastVisionSummary, setLastVisionSummary] = useState("");
+
+  const [savedCases, setSavedCases] = useState<SavedCaseRecord[]>([]);
+  const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
+  const [activeSavedName, setActiveSavedName] = useState<string>("");
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [openModalOpen, setOpenModalOpen] = useState(false);
+  const [storageNotice, setStorageNotice] = useState<string | null>(null);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
 
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setSavedCases(loadSavedCases());
+  }, []);
 
   const activeScenarioConfig = useMemo(
     () => SCENARIO_OPTIONS.find((opt) => opt.id === scenario) ?? SCENARIO_OPTIONS[1],
@@ -255,6 +278,7 @@ export function WorkbenchClient() {
   ) => {
     const cleanText = redactedText.trim();
     if (!cleanText) return;
+    setLastVisionSummary(cleanText);
     if (targetField === "policyClause") {
       setPolicyClause(cleanText);
     } else if (targetField === "medicalDocs") {
@@ -270,6 +294,7 @@ export function WorkbenchClient() {
   ) => {
     const cleanText = editedRedactedText.trim();
     if (!cleanText) return;
+    setLastVisionSummary(cleanText);
 
     const nextPolicy =
       targetField === "policyClause" ? cleanText : policyClause;
@@ -308,11 +333,88 @@ export function WorkbenchClient() {
 
   const handleReset = () => {
     setActiveCaseId(null);
+    setActiveSavedId(null);
+    setActiveSavedName("");
     setPolicyClause("");
     setMedicalDocs("");
     setInsurerNotice("");
+    setLastVisionSummary("");
     setResult(null);
     setErrorMsg(null);
+    setStorageNotice(null);
+  };
+
+  const handleOpenSaveModal = () => {
+    setErrorMsg(null);
+    if (!policyClause.trim() && !medicalDocs.trim() && !insurerNotice.trim()) {
+      setErrorMsg("目前尚無任何已輸入之條款或單據內容，無法儲存空白個案。");
+      return;
+    }
+    setSaveModalOpen(true);
+  };
+
+  const handleSaveCase = (name: string, overwriteId?: string) => {
+    const { record, allCases, piiMaskedCount } = saveCaseRecord({
+      name,
+      scenario,
+      policyClause,
+      medicalDocs,
+      insurerNotice,
+      visionSummary: lastVisionSummary,
+      result,
+      overwriteId,
+    });
+    setSavedCases(allCases);
+    setActiveSavedId(record.id);
+    setActiveSavedName(record.name);
+    setStorageNotice(
+      `已儲存個案「${record.name}」${
+        piiMaskedCount > 0 ? `（儲存前已自動遮罩 ${piiMaskedCount} 處個資）` : "（已完成個資檢核）"
+      }，下次可點「開啟舊檔」一鍵叫出。`
+    );
+  };
+
+  const handleLoadSavedRecord = (record: SavedCaseRecord) => {
+    setActiveTab("workbench");
+    setActiveCaseId(null);
+    setActiveSavedId(record.id);
+    setActiveSavedName(record.name);
+    setScenario(record.scenario);
+    setPolicyClause(record.policyClause);
+    setMedicalDocs(record.medicalDocs);
+    setInsurerNotice(record.insurerNotice);
+    setLastVisionSummary(record.visionSummary);
+    setResult(record.result);
+    setErrorMsg(null);
+    setStorageNotice(
+      `已載入舊檔「${record.name}」${
+        record.result ? "（已直接還原最近一次分析結果，您也可修改後重新分析）" : "（已還原輸入欄位）"
+      }。`
+    );
+    if (record.result) {
+      setTimeout(() => {
+        resultAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+    }
+  };
+
+  const handleRenameSavedRecord = (id: string, newName: string) => {
+    const { allCases, error } = renameCaseRecord(id, newName);
+    if (error) return error;
+    setSavedCases(allCases);
+    if (activeSavedId === id) {
+      setActiveSavedName(newName.trim());
+    }
+    return undefined;
+  };
+
+  const handleDeleteSavedRecord = (id: string) => {
+    const next = deleteCaseRecord(id);
+    setSavedCases(next);
+    if (activeSavedId === id) {
+      setActiveSavedId(null);
+      setActiveSavedName("");
+    }
   };
 
   const handlePlainTextUpload = (
@@ -435,15 +537,49 @@ export function WorkbenchClient() {
                     系統將依情境動態連動下方建議文件、攻防策略與談判話稿
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDemoCasesOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
-                >
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  載入示範案例（4 組）
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOpenModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-sm transition hover:bg-slate-100"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-brand-700" />
+                    開啟舊檔（{savedCases.length}）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSaveModal}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    儲存個案
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDemoCasesOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    載入示範案例（4 組）
+                  </button>
+                </div>
               </div>
+
+              {storageNotice && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{storageNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStorageNotice(null)}
+                    className="text-[11px] text-emerald-700 underline hover:text-emerald-900"
+                  >
+                    關閉
+                  </button>
+                </div>
+              )}
               <div className="mt-3 grid gap-3 md:grid-cols-3">
                 {SCENARIO_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -611,14 +747,32 @@ export function WorkbenchClient() {
               )}
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  清空重填
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    清空重填
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSaveModal}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    儲存個案
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-100"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-brand-700" />
+                    開啟舊檔（{savedCases.length}）
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -669,6 +823,28 @@ export function WorkbenchClient() {
         activeCaseId={activeCaseId}
         onClose={() => setDemoCasesOpen(false)}
         onSelectCase={handleLoadCase}
+      />
+
+      <SaveCaseModal
+        open={saveModalOpen}
+        savedCases={savedCases}
+        initialName={activeSavedName || undefined}
+        onClose={() => setSaveModalOpen(false)}
+        onSave={handleSaveCase}
+      />
+
+      <OpenCasesModal
+        open={openModalOpen}
+        savedCases={savedCases}
+        activeSavedId={activeSavedId}
+        onClose={() => setOpenModalOpen(false)}
+        onLoadRecord={handleLoadSavedRecord}
+        onRenameRecord={handleRenameSavedRecord}
+        onDeleteRecord={handleDeleteSavedRecord}
+        onImportedCases={(allCases, importedCount) => {
+          setSavedCases(allCases);
+          setStorageNotice(`已匯入 ${importedCount} 筆備份個案至本機清單。`);
+        }}
       />
     </div>
   );
