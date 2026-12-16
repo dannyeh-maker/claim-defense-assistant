@@ -21,8 +21,20 @@ export type VisionTargetField = "policyClause" | "medicalDocs" | "insurerNotice"
 export type VisionConnectionMode = "direct_gemini" | "custom_endpoint";
 
 export const DEFAULT_VISION_MODEL = "gemini-3.5-flash-lite";
+export const MAX_VISION_QUEUE_FILES = 8;
 
 export type VisionModelId = string;
+
+export type VisionQueueStatus = "pending" | "scanning" | "done" | "error";
+
+export interface VisionQueueItem {
+  id: string;
+  file: File;
+  previewUrl: string | null;
+  status: VisionQueueStatus;
+  result: VisionScanResult | null;
+  errorMessage: string | null;
+}
 
 export interface DocumentMeta {
   documentType: VisionDocumentType;

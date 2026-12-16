@@ -9,17 +9,22 @@ import {
   FileCheck2,
   FileText,
   KeyRound,
+  Layers,
   Loader2,
+  Plus,
+  RefreshCw,
   ScanEye,
   Settings2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Stamp,
+  Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { redactPiiText } from "@/lib/piiRedactor";
 import {
   MAX_VISION_FILE_BYTES,
   scanMedicalDocumentWithVision,
@@ -27,9 +32,10 @@ import {
 } from "@/lib/visionScanner";
 import {
   DEFAULT_VISION_MODEL,
+  MAX_VISION_QUEUE_FILES,
   type VisionConnectionMode,
   type VisionModelId,
-  type VisionScanResult,
+  type VisionQueueItem,
   type VisionTargetField,
 } from "@/types/vision";
 
@@ -37,6 +43,8 @@ const SESSION_KEY_API = "claim_vision_session_gemini_key";
 const SESSION_KEY_ENDPOINT = "claim_vision_session_endpoint";
 const SESSION_KEY_MODE = "claim_vision_session_mode";
 const SESSION_KEY_MODEL = "claim_vision_session_model";
+
+const BATCH_CONCURRENCY = 2;
 
 interface VisionScannerPanelProps {
   onAutoFill: (targetField: VisionTargetField, redactedText: string) => void;
@@ -65,6 +73,38 @@ const TARGET_FIELD_OPTIONS: Array<{
   },
 ];
 
+function makeItemId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function buildMergedRedactedText(items: VisionQueueItem[]): {
+  mergedText: string;
+  totalPiiMasked: number;
+} {
+  const doneItems = items.filter((item) => item.status === "done" && item.result);
+  if (doneItems.length === 0) {
+    return { mergedText: "", totalPiiMasked: 0 };
+  }
+
+  let totalPiiMasked = 0;
+  const blocks = doneItems.map((item, idx) => {
+    const res = item.result!;
+    totalPiiMasked += res.piiMaskedCount;
+    const header =
+      doneItems.length > 1
+        ? `=== 檔案 ${idx + 1}：${res.fileName}（${res.structured.documentMeta.documentType}）===\n`
+        : "";
+    return `${header}${res.redactedEditableSummary}`;
+  });
+
+  // 合併後再做一次總體 PII 去識別化確保零遺漏
+  const finalRedacted = redactPiiText(blocks.join("\n\n"));
+  return {
+    mergedText: finalRedacted.redactedText,
+    totalPiiMasked: totalPiiMasked + finalRedacted.totalMasked,
+  };
+}
+
 export function VisionScannerPanel({
   onAutoFill,
   onConfirmApply,
@@ -77,14 +117,15 @@ export function VisionScannerPanel({
   const [model, setModel] = useState<VisionModelId>(DEFAULT_VISION_MODEL);
   const [showSettings, setShowSettings] = useState(false);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
+  const [queue, setQueue] = useState<VisionQueueItem[]>([]);
+  const queueRef = useRef<VisionQueueItem[]>([]);
+  queueRef.current = queue;
 
-  const [scanResult, setScanResult] = useState<VisionScanResult | null>(null);
-  const [editableSummary, setEditableSummary] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
+  const [isBatchRunning, setIsBatchRunning] = useState(false);
+  const [queueWarning, setQueueWarning] = useState<string | null>(null);
+  const [mergedDraft, setMergedDraft] = useState("");
+  const [lastAppliedNotice, setLastAppliedNotice] = useState<string | null>(null);
 
   // 僅從 sessionStorage 讀取暫存設定，並主動清除過去可能殘留在 localStorage 的舊金鑰
   useEffect(() => {
@@ -100,7 +141,6 @@ export function VisionScannerPanel({
         setConnectionMode(savedMode);
       }
       if (savedModel && savedModel.trim()) {
-        // 若先前分頁殘留已停用之舊模型名稱，自動遷移至預設 gemini-3.5-flash-lite
         const migrated =
           savedModel.trim() === "gemini-2.5-flash"
             ? DEFAULT_VISION_MODEL
@@ -111,22 +151,18 @@ export function VisionScannerPanel({
         }
       }
     } catch {
-      // Ignore storage access errors
+      // Ignore storage errors
     }
   }, []);
 
+  // 元件卸載時釋放所有縮圖 ObjectURL
   useEffect(() => {
-    if (!selectedFile) {
-      setPreviewUrl(null);
-      return;
-    }
-    if (selectedFile.type.startsWith("image/")) {
-      const url = URL.createObjectURL(selectedFile);
-      setPreviewUrl(url);
-      return () => URL.revokeObjectURL(url);
-    }
-    setPreviewUrl(null);
-  }, [selectedFile]);
+    return () => {
+      for (const item of queueRef.current) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
 
   const updateApiKey = (val: string) => {
     setApiKey(val);
@@ -168,66 +204,245 @@ export function VisionScannerPanel({
     }
   };
 
-  const handleFilePicked = (file: File | null) => {
-    if (!file) return;
-    setScanError(null);
-    const validationErr = validateVisionFile(file);
-    if (validationErr) {
-      setScanError(validationErr);
-      setSelectedFile(null);
+  // 以「追加（Append）」方式加入待處理清單，檢查格式、10MB 上限與最多 8 檔限制
+  const appendFilesToQueue = (incomingFiles: File[]) => {
+    if (incomingFiles.length === 0) return;
+    setQueueWarning(null);
+    setLastAppliedNotice(null);
+
+    const warnings: string[] = [];
+    const currentCount = queueRef.current.length;
+    const remainingSlots = Math.max(0, MAX_VISION_QUEUE_FILES - currentCount);
+
+    if (remainingSlots === 0) {
+      setQueueWarning(
+        `待處理清單已達上限（最多 ${MAX_VISION_QUEUE_FILES} 個檔案）。請先移除部分檔案或清除清單後再新增。`
+      );
       return;
     }
-    setSelectedFile(file);
-    setScanResult(null);
-    setEditableSummary("");
+
+    const validNewItems: VisionQueueItem[] = [];
+    for (const file of incomingFiles) {
+      if (validNewItems.length >= remainingSlots) {
+        warnings.push(
+          `「${file.name}」因超出總檔數上限（最多 ${MAX_VISION_QUEUE_FILES} 個）未加入。`
+        );
+        continue;
+      }
+
+      const err = validateVisionFile(file);
+      if (err) {
+        warnings.push(`「${file.name}」：${err}`);
+        continue;
+      }
+
+      const previewUrl = file.type.startsWith("image/")
+        ? URL.createObjectURL(file)
+        : null;
+
+      validNewItems.push({
+        id: makeItemId(),
+        file,
+        previewUrl,
+        status: "pending",
+        result: null,
+        errorMessage: null,
+      });
+    }
+
+    if (validNewItems.length > 0) {
+      setQueue((prev) => [...prev, ...validNewItems]);
+    }
+
+    if (warnings.length > 0) {
+      setQueueWarning(warnings.join(" "));
+    }
   };
 
-  const handleStartVisionScan = async () => {
-    if (!selectedFile) {
-      setScanError("請先拖曳、選擇或拍照上傳單據檔案（JPG、PNG、WebP 或 PDF）。");
+  const handleRemoveItem = (id: string) => {
+    setQueue((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      const next = prev.filter((item) => item.id !== id);
+      const { mergedText } = buildMergedRedactedText(next);
+      setMergedDraft(mergedText);
+      return next;
+    });
+  };
+
+  const handleClearAll = () => {
+    for (const item of queue) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    setQueue([]);
+    setMergedDraft("");
+    setQueueWarning(null);
+    setLastAppliedNotice(null);
+  };
+
+  const scanSingleQueueItem = async (itemId: string): Promise<void> => {
+    const currentItem = queueRef.current.find((x) => x.id === itemId);
+    if (!currentItem) return;
+
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, status: "scanning", errorMessage: null }
+          : item
+      )
+    );
+
+    try {
+      const res = await scanMedicalDocumentWithVision(
+        currentItem.file,
+        targetField,
+        {
+          connectionMode,
+          apiKey,
+          customEndpoint,
+          model: model.trim() || DEFAULT_VISION_MODEL,
+        }
+      );
+
+      setQueue((prev) => {
+        const next = prev.map((item) =>
+          item.id === itemId
+            ? { ...item, status: "done" as const, result: res, errorMessage: null }
+            : item
+        );
+        const { mergedText } = buildMergedRedactedText(next);
+        setMergedDraft(mergedText);
+        return next;
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "多模態視覺解析發生未預期錯誤，請稍後重試。";
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.id === itemId
+            ? { ...item, status: "error", errorMessage: message }
+            : item
+        )
+      );
+    }
+  };
+
+  // 2 併發安全批次佇列：單檔失敗僅標記失敗，不中斷其餘檔案
+  const handleStartBatchScan = async () => {
+    if (queue.length === 0) {
+      setQueueWarning("請先選擇圖片／PDF 或使用手機拍照加入至少 1 個檔案。");
       return;
     }
+
     if (connectionMode === "direct_gemini" && !apiKey.trim()) {
       setShowSettings(true);
-      setScanError(
-        "請先於上方設定面板貼入您的 Gemini API Key（僅暫存於本次分頁 sessionStorage，關閉即自動清除）。"
+      setQueueWarning(
+        "尚未設定 Gemini API Key。請先於上方設定面板貼入免費金鑰（僅暫存於 sessionStorage）後再開始批次解析。"
       );
       return;
     }
 
-    setScanError(null);
-    setIsScanning(true);
+    const targets = queue.filter(
+      (item) => item.status === "pending" || item.status === "error"
+    );
+    if (targets.length === 0) {
+      setQueueWarning("清單中所有檔案皆已完成解析。若需新增其他頁面請點「繼續新增檔案」。");
+      return;
+    }
+
+    setQueueWarning(null);
+    setLastAppliedNotice(null);
+    setIsBatchRunning(true);
+
     try {
-      const res = await scanMedicalDocumentWithVision(selectedFile, targetField, {
-        connectionMode,
-        apiKey,
-        customEndpoint,
-        model: model.trim() || DEFAULT_VISION_MODEL,
-      });
-      setScanResult(res);
-      setEditableSummary(res.redactedEditableSummary);
-      // 解析完成後立即自動填入下方「三、案件文件文字主分析區」對應欄位
-      onAutoFill(targetField, res.redactedEditableSummary);
-    } catch (err) {
-      setScanError(
-        err instanceof Error ? err.message : "多模態視覺解析發生未預期錯誤，請稍後重試。"
-      );
+      const pendingIds = targets.map((t) => t.id);
+      let cursor = 0;
+
+      const worker = async () => {
+        while (cursor < pendingIds.length) {
+          const nextId = pendingIds[cursor];
+          cursor += 1;
+          await scanSingleQueueItem(nextId);
+        }
+      };
+
+      const workerCount = Math.min(BATCH_CONCURRENCY, pendingIds.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+      // 批次完成後自動同步最新合併結果（去識別化）至草稿與主分析區
+      setTimeout(() => {
+        const { mergedText } = buildMergedRedactedText(queueRef.current);
+        if (mergedText.trim()) {
+          setMergedDraft(mergedText);
+          onAutoFill(targetField, mergedText);
+        }
+      }, 60);
     } finally {
-      setIsScanning(false);
+      setIsBatchRunning(false);
     }
   };
 
-  const handleClearFile = () => {
-    setSelectedFile(null);
-    setScanResult(null);
-    setEditableSummary("");
-    setScanError(null);
+  const handleRetrySingle = async (itemId: string) => {
+    if (connectionMode === "direct_gemini" && !apiKey.trim()) {
+      setShowSettings(true);
+      setQueueWarning("請先貼入 Gemini API Key 後再重試。");
+      return;
+    }
+    setQueueWarning(null);
+    setIsBatchRunning(true);
+    try {
+      await scanSingleQueueItem(itemId);
+      setTimeout(() => {
+        const { mergedText } = buildMergedRedactedText(queueRef.current);
+        if (mergedText.trim()) {
+          setMergedDraft(mergedText);
+          onAutoFill(targetField, mergedText);
+        }
+      }, 60);
+    } finally {
+      setIsBatchRunning(false);
+    }
   };
+
+  const stats = useMemo(() => {
+    const total = queue.length;
+    const pending = queue.filter((i) => i.status === "pending").length;
+    const scanning = queue.filter((i) => i.status === "scanning").length;
+    const done = queue.filter((i) => i.status === "done").length;
+    const error = queue.filter((i) => i.status === "error").length;
+    const totalPiiMasked = queue.reduce(
+      (sum, item) => sum + (item.result?.piiMaskedCount ?? 0),
+      0
+    );
+    return { total, pending, scanning, done, error, totalPiiMasked };
+  }, [queue]);
+
+  const doneItems = useMemo(
+    () => queue.filter((item) => item.status === "done" && item.result),
+    [queue]
+  );
 
   const isConfigured =
     connectionMode === "custom_endpoint"
       ? Boolean(customEndpoint.trim())
       : Boolean(apiKey.trim());
+
+  const handleMergeAndAnalyze = () => {
+    const safeText = redactPiiText(mergedDraft.trim()).redactedText;
+    if (!safeText) {
+      setQueueWarning("目前沒有可帶入的辨識內容，請先完成至少 1 份檔案解析。");
+      return;
+    }
+    setMergedDraft(safeText);
+    onConfirmApply(targetField, safeText);
+    const label =
+      TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label ?? "";
+    setLastAppliedNotice(
+      `已將全部 ${doneItems.length} 份已辨識內容（含個資去識別化遮罩）合併帶入「${label}」並啟動理賠攻防分析！`
+    );
+  };
 
   return (
     <section className="rounded-2xl border-2 border-indigo-200 bg-white p-5 shadow-sm">
@@ -240,14 +455,14 @@ export function VisionScannerPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                Multimodal Vision AI 醫療單據視覺解析（圖片／PDF 直讀＋人工覆核）
+                Multimodal Vision AI 批次單據視覺解析（多圖／多 PDF＋手機拍照＋人工覆核）
               </h2>
               <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
-                Structured JSON
+                支援複選與分次追加
               </span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              直接以多模態視覺模型看懂直式診斷書、收據表格、手寫醫囑、醫院關防與民國年換算，不再使用陽春 OCR。
+              可一次多選或分次連續拍照加入多頁保單、多張收據與診斷書，2 併發安全佇列解析並一鍵合併帶入分析。
             </p>
           </div>
         </div>
@@ -264,7 +479,7 @@ export function VisionScannerPanel({
           {isConfigured ? (
             <>
               <Settings2 className="h-3.5 w-3.5" />
-              Vision 設定（已就緒：{model}）
+              Vision 設定（已就緒：{model || DEFAULT_VISION_MODEL}）
             </>
           ) : (
             <>
@@ -280,7 +495,7 @@ export function VisionScannerPanel({
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="leading-relaxed">
           <strong>個資安全提醒：</strong>
-          上傳或拍照前建議先用手或便條紙<strong>遮蔽姓名與身分證字號</strong>。模型回傳解析結果後、進入理賠分析前，系統亦會再次自動執行{" "}
+          上傳或拍照前建議先遮蔽姓名與身分證字號。每份檔案解析回傳後及合併帶入分析前，系統皆會自動執行{" "}
           <strong>PII 個資去識別化遮罩</strong>（遮罩姓名、身分證字號、病歷號、保單號、電話、地址）。
         </p>
       </div>
@@ -331,7 +546,7 @@ export function VisionScannerPanel({
             {connectionMode === "direct_gemini" ? (
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-bold text-indigo-900">
-                  Gemini API Key（僅暫存於本次分頁 sessionStorage，關閉分頁即自動清除，不寫入 localStorage）
+                  Gemini API Key（僅暫存於本次分頁 sessionStorage，關閉即自動清除，不寫入 localStorage）
                 </label>
                 <input
                   type="password"
@@ -358,7 +573,7 @@ export function VisionScannerPanel({
 
             <div>
               <label className="block text-[11px] font-bold text-indigo-900">
-                視覺解析模型（可自行輸入覆寫，預設 {DEFAULT_VISION_MODEL}）
+                視覺解析模型（預設 {DEFAULT_VISION_MODEL}）
               </label>
               <input
                 type="text"
@@ -388,10 +603,10 @@ export function VisionScannerPanel({
         </div>
       )}
 
-      {/* 選擇目標帶入欄位 */}
+      {/* 步驟 A：選擇目標帶入欄位 */}
       <div className="mt-4">
         <div className="text-xs font-bold text-slate-800">
-          步驟 A｜選擇解析完成後要帶入的欄位：
+          步驟 A｜選擇本批次單據解析後要合併帶入的欄位：
         </div>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {TARGET_FIELD_OPTIONS.map((opt) => (
@@ -412,7 +627,7 @@ export function VisionScannerPanel({
         </div>
       </div>
 
-      {/* 拖曳上傳 / 手機拍照上傳與預覽 */}
+      {/* 步驟 B：多檔拖曳／複選／手機拍照（每次皆追加不覆蓋） */}
       <div className="mt-4">
         <div
           onDragOver={(e) => {
@@ -423,8 +638,8 @@ export function VisionScannerPanel({
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
-            const dropped = e.dataTransfer.files?.[0] ?? null;
-            handleFilePicked(dropped);
+            const dropped = Array.from(e.dataTransfer.files ?? []);
+            appendFilesToQueue(dropped);
           }}
           className={`rounded-2xl border-2 border-dashed p-5 text-center transition ${
             isDragging
@@ -432,381 +647,435 @@ export function VisionScannerPanel({
               : "border-slate-300 bg-slate-50/70 hover:border-indigo-300"
           }`}
         >
-          {!selectedFile ? (
-            <div className="flex flex-col items-center">
-              <UploadCloud className="h-9 w-9 text-indigo-600" />
-              <p className="mt-2 text-sm font-bold text-slate-800">
-                拖曳單據至此，或點選下方按鈕拍照／選擇檔案
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                支援 JPG、PNG、WebP 圖片與 PDF 檔案（單檔上限{" "}
-                {Math.round(MAX_VISION_FILE_BYTES / (1024 * 1024))} MB）
-              </p>
+          <div className="flex flex-col items-center">
+            <UploadCloud className="h-8 w-8 text-indigo-600" />
+            <p className="mt-2 text-sm font-bold text-slate-800">
+              拖曳多個檔案至此，或點選下方按鈕「複選檔案 / 分次手機拍照」
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              支援 JPG、PNG、WebP 圖片與 PDF（單檔上限{" "}
+              {Math.round(MAX_VISION_FILE_BYTES / (1024 * 1024))} MB、單批最多{" "}
+              {MAX_VISION_QUEUE_FILES} 個檔案；每次新增皆自動追加至清單，不覆蓋已選檔案）
+            </p>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-800">
-                  <Camera className="h-4 w-4" />
-                  手機拍照上傳
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => {
-                      handleFilePicked(e.target.files?.[0] ?? null);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <label
+                className={`inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition ${
+                  isBatchRunning
+                    ? "cursor-not-allowed opacity-50"
+                    : "cursor-pointer hover:bg-indigo-800"
+                }`}
+              >
+                <FileText className="h-4 w-4" />
+                選擇圖片 / PDF（可複選）
+                <input
+                  type="file"
+                  multiple
+                  disabled={isBatchRunning}
+                  accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    appendFilesToQueue(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
+                />
+              </label>
 
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs font-bold text-indigo-800 shadow-sm transition hover:bg-indigo-50">
-                  <FileText className="h-4 w-4" />
-                  選擇圖片或 PDF 檔案
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      handleFilePicked(e.target.files?.[0] ?? null);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              </div>
+              <label
+                className={`inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs font-bold text-indigo-800 shadow-sm transition ${
+                  isBatchRunning
+                    ? "cursor-not-allowed opacity-50"
+                    : "cursor-pointer hover:bg-indigo-50"
+                }`}
+              >
+                <Camera className="h-4 w-4" />
+                手機拍照（可連續多拍）
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  disabled={isBatchRunning}
+                  className="hidden"
+                  onChange={(e) => {
+                    appendFilesToQueue(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
+                />
+              </label>
             </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4 sm:flex-row sm:text-left">
-              {/* 縮圖預覽 */}
-              <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm">
-                {previewUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={previewUrl}
-                    alt="單據縮圖預覽"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center bg-rose-50 text-rose-700">
-                    <FileText className="h-8 w-8" />
-                    <span className="mt-1 text-[10px] font-bold">PDF 文件</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1">
-                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                  <span className="text-sm font-bold text-slate-900">
-                    {selectedFile.name}
-                  </span>
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                    {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  將直接傳送完整影像／PDF 至多模態視覺模型（{model}）解析版面表格、醫囑與金額明細。
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => void handleStartVisionScan()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-800 disabled:opacity-60"
-                  >
-                    {isScanning ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        多模態視覺解析中...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4" />
-                        開始多模態視覺解析
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={handleClearFile}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    更換檔案
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
-      {/* 解析中進度提示 */}
-      {isScanning && (
-        <div className="mt-3 flex items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-900">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-700" />
-          <span>
-            多模態視覺解析中... 正在辨識單據版面結構、醫師手寫字跡、關防印章、民國年換算與收據金額勾稽（約 3～12 秒）。
-          </span>
+      {/* 警告／錯誤提示 */}
+      {queueWarning && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>{queueWarning}</span>
         </div>
       )}
 
-      {/* 明確錯誤訊息 */}
-      {scanError && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <span>{scanError}</span>
+      {/* 多檔佇列管理與預覽清單 */}
+      {queue.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <Layers className="h-4 w-4 text-indigo-700" />
+              <h3 className="text-xs font-bold text-slate-900 sm:text-sm">
+                已加入檔案清單（共 {stats.total} / {MAX_VISION_QUEUE_FILES} 個）
+              </h3>
+              <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                {stats.pending > 0 && (
+                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-slate-700">
+                    待解析 {stats.pending}
+                  </span>
+                )}
+                {stats.scanning > 0 && (
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-indigo-800">
+                    解析中 {stats.scanning}
+                  </span>
+                )}
+                {stats.done > 0 && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                    完成 {stats.done}
+                  </span>
+                )}
+                {stats.error > 0 && (
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">
+                    失敗 {stats.error}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {stats.total < MAX_VISION_QUEUE_FILES && (
+                <label
+                  className={`inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-800 transition ${
+                    isBatchRunning
+                      ? "cursor-not-allowed opacity-50"
+                      : "cursor-pointer hover:bg-indigo-50"
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  繼續新增檔案
+                  <input
+                    type="file"
+                    multiple
+                    disabled={isBatchRunning}
+                    accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      appendFilesToQueue(Array.from(e.target.files ?? []));
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+
+              <button
+                type="button"
+                disabled={isBatchRunning}
+                onClick={handleClearAll}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                全部清除
+              </button>
+
+              <button
+                type="button"
+                disabled={isBatchRunning || (stats.pending === 0 && stats.error === 0)}
+                onClick={() => void handleStartBatchScan()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isBatchRunning ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    批次解析中（{stats.done}/{stats.total}）...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    開始批次解析（{stats.pending + stats.error} 個）
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* 單筆檔案佇列卡片 */}
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+            {queue.map((item, idx) => (
+              <div
+                key={item.id}
+                className={`flex items-start gap-3 rounded-xl border bg-white p-3 transition ${
+                  item.status === "scanning"
+                    ? "border-indigo-400 ring-2 ring-indigo-500/15"
+                    : item.status === "done"
+                      ? "border-emerald-200"
+                      : item.status === "error"
+                        ? "border-rose-300 bg-rose-50/40"
+                        : "border-slate-200"
+                }`}
+              >
+                {/* 縮圖或 PDF 標示 */}
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                  {item.previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.previewUrl}
+                      alt={item.file.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-rose-50 text-rose-700">
+                      <FileText className="h-5 w-5" />
+                      <span className="mt-0.5 text-[9px] font-bold">PDF</span>
+                    </div>
+                  )}
+                  <span className="absolute left-0.5 top-0.5 rounded bg-slate-900/75 px-1 text-[9px] font-bold text-white">
+                    #{idx + 1}
+                  </span>
+                </div>
+
+                {/* 檔名、大小、狀態與錯誤 */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="truncate text-xs font-bold text-slate-900">
+                      {item.file.name}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={item.status === "scanning"}
+                      onClick={() => handleRemoveItem(item.id)}
+                      className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600 disabled:opacity-40"
+                      aria-label={`移除 ${item.file.name}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-500">
+                      {(item.file.size / (1024 * 1024)).toFixed(2)} MB
+                    </span>
+                    {item.status === "pending" && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        待解析
+                      </span>
+                    )}
+                    {item.status === "scanning" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        解析中...
+                      </span>
+                    )}
+                    {item.status === "done" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <CheckCircle2 className="h-3 w-3" />
+                        完成（{item.result?.structured.documentMeta.documentType}）
+                      </span>
+                    )}
+                    {item.status === "error" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                        <AlertCircle className="h-3 w-3" />
+                        失敗
+                      </span>
+                    )}
+                  </div>
+
+                  {item.status === "error" && item.errorMessage && (
+                    <div className="mt-1.5 flex flex-col gap-1.5">
+                      <p className="text-[11px] leading-snug text-rose-700">
+                        {item.errorMessage}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isBatchRunning}
+                        onClick={() => void handleRetrySingle(item.id)}
+                        className="inline-flex w-fit items-center gap-1 rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        單檔重試
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
-      {/* 結構化解析結果 ＋ 人工覆核修正閉環區 */}
-      {scanResult && (
+      {/* 步驟 C：逐檔解析結果卡片 ＋ 一鍵合併覆核區 */}
+      {doneItems.length > 0 && (
         <div className="mt-5 border-t border-indigo-100 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FileCheck2 className="h-5 w-5 text-emerald-700" />
               <h3 className="text-sm font-bold text-slate-900">
-                步驟 B｜結構化解析結果與人工覆核修正區
+                步驟 C｜逐檔結構化解析結果與合併人工覆核區（已完成 {doneItems.length} 份）
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                回傳後已自動遮罩 {scanResult.piiMaskedCount} 處個資
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 font-bold ${
-                  scanResult.structured.qualityAndVerification.confidenceLevel === "high"
-                    ? "bg-emerald-100 text-emerald-800"
-                    : scanResult.structured.qualityAndVerification.confidenceLevel ===
-                        "medium"
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-rose-100 text-rose-800"
-                }`}
-              >
-                視覺信心度：
-                {scanResult.structured.qualityAndVerification.confidenceLevel === "high"
-                  ? "高"
-                  : scanResult.structured.qualityAndVerification.confidenceLevel ===
-                      "medium"
-                    ? "中"
-                    : "低（建議人工核對）"}
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              累計已自動遮罩 {stats.totalPiiMasked} 處個資
+            </span>
           </div>
 
-          {/* 視覺模糊風險黃色警示標籤 */}
-          {scanResult.structured.qualityAndVerification.visualBlurWarnings.length > 0 && (
-            <div className="mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5 text-xs text-amber-950">
-              <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                <AlertTriangle className="h-4 w-4 text-amber-600" />
-                視覺模糊風險警示（請優先人工覆核以下欄位）：
-              </div>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5">
-                {scanResult.structured.qualityAndVerification.visualBlurWarnings.map(
-                  (w, idx) => (
-                    <li key={idx} className="leading-relaxed">
-                      {w}
-                    </li>
-                  )
-                )}
-              </ul>
-            </div>
-          )}
-
-          {/* 並列顯示：左側關鍵欄位卡片 ＋ 右側可編輯結構化摘要 */}
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            {/* 左側：單據關鍵欄位卡片 */}
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
-              {/* 基本資訊 documentMeta */}
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-md bg-brand-800 px-2 py-0.5 text-[11px] font-bold text-white">
-                    {scanResult.structured.documentMeta.documentType}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      scanResult.structured.documentMeta.hasOfficialStamp
-                        ? "bg-emerald-50 text-emerald-800"
-                        : "bg-amber-50 text-amber-800"
-                    }`}
-                  >
-                    <Stamp className="h-3 w-3" />
-                    {scanResult.structured.documentMeta.hasOfficialStamp
-                      ? "已辨識醫院關防／醫師章"
-                      : "未見明顯印章"}
-                  </span>
-                </div>
-                <div className="mt-2 grid gap-1.5 text-slate-700">
-                  <div>
-                    <strong>醫療院所／科別：</strong>
-                    {scanResult.structured.documentMeta.hospitalName || "（未載明）"}
-                    {scanResult.structured.documentMeta.department
-                      ? ` ／ ${scanResult.structured.documentMeta.department}`
-                      : ""}
-                  </div>
-                  <div>
-                    <strong>就診／住院／手術日：</strong>
-                    {scanResult.structured.documentMeta.visitOrAdmissionDate || "（未載明）"}
-                  </div>
-                </div>
-              </div>
-
-              {/* 診斷與醫囑 diagnosisInfo */}
-              {(scanResult.structured.diagnosisInfo.diagnosisName ||
-                scanResult.structured.diagnosisInfo.doctorOrders) && (
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <div className="font-bold text-brand-900">診斷病名與醫囑關鍵字</div>
-                  {scanResult.structured.diagnosisInfo.diagnosisName && (
-                    <p className="mt-1.5 text-slate-800">
-                      <strong>病名：</strong>
-                      {scanResult.structured.diagnosisInfo.diagnosisName}
-                    </p>
-                  )}
-                  {scanResult.structured.diagnosisInfo.doctorOrders && (
-                    <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-slate-700">
-                      <strong>醫囑：</strong>
-                      {scanResult.structured.diagnosisInfo.doctorOrders}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* 收據金額與明細 receiptInfo */}
-              {(scanResult.structured.receiptInfo.totalAmount !== null ||
-                scanResult.structured.receiptInfo.selfPayAmount !== null ||
-                scanResult.structured.receiptInfo.itemizedBreakdown.length > 0) && (
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-brand-900">
-                      醫療收據金額與自費／健保明細
-                    </span>
-                    {scanResult.structured.receiptInfo.paymentCategory && (
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                        {scanResult.structured.receiptInfo.paymentCategory}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-lg bg-slate-50 p-2">
-                      <div className="text-[10px] text-slate-500">總金額</div>
-                      <div className="mt-0.5 text-sm font-extrabold text-slate-900">
-                        {scanResult.structured.receiptInfo.totalAmount !== null
-                          ? `$${scanResult.structured.receiptInfo.totalAmount.toLocaleString()}`
-                          : "—"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-rose-50 p-2">
-                      <div className="text-[10px] text-rose-700">自費合計</div>
-                      <div className="mt-0.5 text-sm font-extrabold text-rose-800">
-                        {scanResult.structured.receiptInfo.selfPayAmount !== null
-                          ? `$${scanResult.structured.receiptInfo.selfPayAmount.toLocaleString()}`
-                          : "—"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-emerald-50 p-2">
-                      <div className="text-[10px] text-emerald-700">健保給付</div>
-                      <div className="mt-0.5 text-sm font-extrabold text-emerald-800">
-                        {scanResult.structured.receiptInfo.nhiAmount !== null
-                          ? `$${scanResult.structured.receiptInfo.nhiAmount.toLocaleString()}`
-                          : "—"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 金額勾稽結果 */}
+            {/* 左側：逐檔結構化重點卡片與視覺模糊警示 */}
+            <div className="max-h-[540px] space-y-3 overflow-y-auto pr-1 text-xs">
+              {doneItems.map((item, idx) => {
+                const res = item.result!;
+                const s = res.structured;
+                return (
                   <div
-                    className={`mt-2.5 flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] ${
-                      scanResult.structured.qualityAndVerification.mathCheckPassed
-                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-                        : "border-rose-300 bg-rose-50 text-rose-900"
-                    }`}
+                    key={item.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
                   >
-                    {scanResult.structured.qualityAndVerification.mathCheckPassed ? (
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                    ) : (
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
-                    )}
-                    <span>{scanResult.structured.qualityAndVerification.mathCheckNote}</span>
-                  </div>
-
-                  {/* 明細表格 */}
-                  {scanResult.structured.receiptInfo.itemizedBreakdown.length > 0 && (
-                    <div className="mt-2.5 max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-slate-100 text-slate-700">
-                          <tr>
-                            <th className="px-2 py-1.5">項目（類別）</th>
-                            <th className="px-2 py-1.5 text-right">自費</th>
-                            <th className="px-2 py-1.5 text-right">健保</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {scanResult.structured.receiptInfo.itemizedBreakdown.map(
-                            (row, idx) => (
-                              <tr key={idx} className="bg-white">
-                                <td className="px-2 py-1.5">
-                                  <div className="font-semibold text-slate-800">
-                                    {row.itemName}
-                                    {row.isHighCostMaterial && (
-                                      <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-800">
-                                        高價自費醫材
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500">
-                                    [{row.category}] {row.note}
-                                  </div>
-                                </td>
-                                <td className="px-2 py-1.5 text-right font-semibold text-rose-700">
-                                  {row.selfPay.toLocaleString()}
-                                </td>
-                                <td className="px-2 py-1.5 text-right text-slate-600">
-                                  {row.nhiPay.toLocaleString()}
-                                </td>
-                              </tr>
-                            )
-                          )}
-                        </tbody>
-                      </table>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-brand-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                          檔案 {idx + 1}：{s.documentMeta.documentType}
+                        </span>
+                        <span className="max-w-[180px] truncate font-semibold text-slate-700">
+                          {res.fileName}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          s.documentMeta.hasOfficialStamp
+                            ? "bg-emerald-50 text-emerald-800"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        <Stamp className="h-3 w-3" />
+                        {s.documentMeta.hasOfficialStamp ? "有關防／醫師章" : "未見印章"}
+                      </span>
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {/* 該檔視覺模糊風險黃色警示 */}
+                    {s.qualityAndVerification.visualBlurWarnings.length > 0 && (
+                      <div className="mt-2 rounded-lg border border-amber-400 bg-amber-50 p-2.5 text-[11px] text-amber-950">
+                        <div className="flex items-center gap-1 font-bold text-amber-900">
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                          視覺模糊風險：
+                        </div>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          {s.qualityAndVerification.visualBlurWarnings.map((w, wi) => (
+                            <li key={wi}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="mt-2 space-y-1 text-slate-700">
+                      {s.documentMeta.hospitalName && (
+                        <div>
+                          <strong>院所／科別：</strong>
+                          {s.documentMeta.hospitalName}
+                          {s.documentMeta.department ? `（${s.documentMeta.department}）` : ""}
+                        </div>
+                      )}
+                      {s.documentMeta.visitOrAdmissionDate && (
+                        <div>
+                          <strong>日期：</strong>
+                          {s.documentMeta.visitOrAdmissionDate}
+                        </div>
+                      )}
+                      {s.diagnosisInfo.diagnosisName && (
+                        <div>
+                          <strong>診斷：</strong>
+                          {s.diagnosisInfo.diagnosisName}
+                        </div>
+                      )}
+                      {s.diagnosisInfo.doctorOrders && (
+                        <div className="whitespace-pre-wrap">
+                          <strong>醫囑：</strong>
+                          {s.diagnosisInfo.doctorOrders}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 若含收據金額則顯示勾稽與簡表 */}
+                    {(s.receiptInfo.totalAmount !== null ||
+                      s.receiptInfo.selfPayAmount !== null ||
+                      s.receiptInfo.itemizedBreakdown.length > 0) && (
+                      <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                        <div className="flex flex-wrap gap-3 text-[11px] font-bold">
+                          {s.receiptInfo.totalAmount !== null && (
+                            <span>總額：${s.receiptInfo.totalAmount.toLocaleString()}</span>
+                          )}
+                          {s.receiptInfo.selfPayAmount !== null && (
+                            <span className="text-rose-700">
+                              自費：${s.receiptInfo.selfPayAmount.toLocaleString()}
+                            </span>
+                          )}
+                          {s.receiptInfo.nhiAmount !== null && (
+                            <span className="text-emerald-700">
+                              健保：${s.receiptInfo.nhiAmount.toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className={`mt-1.5 flex items-start gap-1 text-[11px] ${
+                            s.qualityAndVerification.mathCheckPassed
+                              ? "text-emerald-800"
+                              : "text-rose-700"
+                          }`}
+                        >
+                          {s.qualityAndVerification.mathCheckPassed ? (
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{s.qualityAndVerification.mathCheckNote}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {/* 右側：可編輯的結構化摘要文字框（已自動遮罩個資） */}
+            {/* 右側：合併後可編輯覆核區 ＋ 一鍵帶入主分析區 */}
             <div className="flex flex-col rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
               <label
-                htmlFor="vision-editable-review"
+                htmlFor="vision-batch-merged-review"
                 className="text-xs font-bold text-indigo-950"
               >
-                人工覆核修正區（已自動遮罩個資，可直接修改任何字詞或金額）
+                合併後人工覆核修正區（已自動遮罩個資，可直接編修任何字詞或金額）
               </label>
               <p className="mt-0.5 text-[11px] text-slate-600">
-                解析內容已自動填入下方「
+                已自動彙整所有解析完成之檔案內容；確認無誤後點下方按鈕，將合併帶入「
                 {TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label}
-                」欄位；您可在此微調字詞或金額後，點擊「確認帶入理賠分析」同步覆寫並立即啟動攻防分析。
+                」並立即執行理賠攻防分析。
               </p>
               <textarea
-                id="vision-editable-review"
-                rows={13}
-                value={editableSummary}
-                onChange={(e) => setEditableSummary(e.target.value)}
+                id="vision-batch-merged-review"
+                rows={14}
+                value={mergedDraft}
+                onChange={(e) => setMergedDraft(e.target.value)}
                 className="mt-2.5 w-full flex-1 resize-y rounded-xl border border-indigo-300 bg-white p-3 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
+
+              {lastAppliedNotice && (
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>{lastAppliedNotice}</span>
+                </div>
+              )}
+
               <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    onConfirmApply(targetField, editableSummary);
-                  }}
+                  onClick={handleMergeAndAnalyze}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
                 >
                   <ArrowRightCircle className="h-4 w-4" />
-                  確認帶入理賠分析
+                  一鍵將全部已辨識內容合併帶入下方主分析區
                 </button>
               </div>
             </div>
