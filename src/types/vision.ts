@@ -33,7 +33,14 @@ export interface VisionQueueItem {
   previewUrl: string | null;
   status: VisionQueueStatus;
   result: VisionScanResult | null;
+  assignedField?: VisionTargetField;
   errorMessage: string | null;
+}
+
+export interface ClassifiedVisionBatch {
+  policyClause: string;
+  medicalDocs: string;
+  insurerNotice: string;
 }
 
 export interface DocumentMeta {

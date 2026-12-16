@@ -37,7 +37,9 @@ import {
 import {
   DEFAULT_VISION_MODEL,
   MAX_VISION_QUEUE_FILES,
+  type ClassifiedVisionBatch,
   type VisionConnectionMode,
+  type VisionDocumentType,
   type VisionModelId,
   type VisionQueueItem,
   type VisionTargetField,
@@ -53,8 +55,8 @@ const SESSION_KEY_MODEL = "claim_vision_session_model";
 const BATCH_CONCURRENCY = 1;
 
 interface VisionScannerPanelProps {
-  onAutoFill: (targetField: VisionTargetField, redactedText: string) => void;
-  onConfirmApply: (targetField: VisionTargetField, editedRedactedText: string) => void;
+  onAutoFillBatch: (batch: ClassifiedVisionBatch) => void;
+  onConfirmApplyBatch: (batch: ClassifiedVisionBatch) => void;
 }
 
 const TARGET_FIELD_OPTIONS: Array<{
@@ -83,42 +85,71 @@ function makeItemId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function buildMergedRedactedText(items: VisionQueueItem[]): {
-  mergedText: string;
+function classifyDocumentToField(docType: VisionDocumentType): VisionTargetField {
+  if (docType === "保單條款") return "policyClause";
+  if (docType === "保險公司照會／拒賠函") return "insurerNotice";
+  return "medicalDocs";
+}
+
+function buildClassifiedBatch(items: VisionQueueItem[]): {
+  batch: ClassifiedVisionBatch;
+  counts: Record<VisionTargetField, number>;
   totalPiiMasked: number;
 } {
-  const doneItems = items.filter((item) => item.status === "done" && item.result);
-  if (doneItems.length === 0) {
-    return { mergedText: "", totalPiiMasked: 0 };
+  const buckets: Record<VisionTargetField, VisionQueueItem[]> = {
+    policyClause: [],
+    medicalDocs: [],
+    insurerNotice: [],
+  };
+
+  for (const item of items) {
+    if (item.status !== "done" || !item.result) continue;
+    const field =
+      item.assignedField ??
+      classifyDocumentToField(item.result.structured.documentMeta.documentType);
+    buckets[field].push(item);
   }
 
   let totalPiiMasked = 0;
-  const blocks = doneItems.map((item, idx) => {
-    const res = item.result!;
-    totalPiiMasked += res.piiMaskedCount;
-    const header =
-      doneItems.length > 1
-        ? `=== 檔案 ${idx + 1}：${res.fileName}（${res.structured.documentMeta.documentType}）===\n`
-        : "";
-    return `${header}${res.redactedEditableSummary}`;
-  });
+  const formatBucket = (list: VisionQueueItem[]): string => {
+    if (list.length === 0) return "";
+    const blocks = list.map((item, idx) => {
+      const res = item.result!;
+      totalPiiMasked += res.piiMaskedCount;
+      const header =
+        list.length > 1
+          ? `=== 檔案 ${idx + 1}：${res.fileName}（${res.structured.documentMeta.documentType}）===\n`
+          : "";
+      return `${header}${res.redactedEditableSummary}`;
+    });
+    const finalRedacted = redactPiiText(blocks.join("\n\n"));
+    totalPiiMasked += finalRedacted.totalMasked;
+    return finalRedacted.redactedText;
+  };
 
-  // 合併後再做一次總體 PII 去識別化確保零遺漏
-  const finalRedacted = redactPiiText(blocks.join("\n\n"));
   return {
-    mergedText: finalRedacted.redactedText,
-    totalPiiMasked: totalPiiMasked + finalRedacted.totalMasked,
+    batch: {
+      policyClause: formatBucket(buckets.policyClause),
+      medicalDocs: formatBucket(buckets.medicalDocs),
+      insurerNotice: formatBucket(buckets.insurerNotice),
+    },
+    counts: {
+      policyClause: buckets.policyClause.length,
+      medicalDocs: buckets.medicalDocs.length,
+      insurerNotice: buckets.insurerNotice.length,
+    },
+    totalPiiMasked,
   };
 }
 
 export function VisionScannerPanel({
-  onAutoFill,
-  onConfirmApply,
+  onAutoFillBatch,
+  onConfirmApplyBatch,
 }: VisionScannerPanelProps) {
   const [targetField, setTargetField] = useState<VisionTargetField>("medicalDocs");
   const targetFieldRef = useRef<VisionTargetField>("medicalDocs");
   targetFieldRef.current = targetField;
-  const userPickedTargetRef = useRef<boolean>(false);
+  const [reviewTab, setReviewTab] = useState<VisionTargetField>("policyClause");
   // 若已設定環境變數 NEXT_PUBLIC_PROXY_ENDPOINT，預設啟用團隊中繼模式（免手動輸入 API Key）
   const [connectionMode, setConnectionMode] = useState<VisionConnectionMode>(
     HAS_CONFIGURED_PROXY ? "proxy_endpoint" : "direct_gemini"
@@ -140,7 +171,11 @@ export function VisionScannerPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [queueWarning, setQueueWarning] = useState<string | null>(null);
-  const [mergedDraft, setMergedDraft] = useState("");
+  const [classifiedDrafts, setClassifiedDrafts] = useState<ClassifiedVisionBatch>({
+    policyClause: "",
+    medicalDocs: "",
+    insurerNotice: "",
+  });
   const [lastAppliedNotice, setLastAppliedNotice] = useState<string | null>(null);
 
   // 僅從 sessionStorage 讀取暫存設定，並主動清除過去可能殘留在 localStorage 的舊金鑰
@@ -302,8 +337,8 @@ export function VisionScannerPanel({
       const target = prev.find((item) => item.id === id);
       if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       const next = prev.filter((item) => item.id !== id);
-      const { mergedText } = buildMergedRedactedText(next);
-      setMergedDraft(mergedText);
+      const { batch } = buildClassifiedBatch(next);
+      setClassifiedDrafts(batch);
       return next;
     });
   };
@@ -313,20 +348,21 @@ export function VisionScannerPanel({
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     }
     setQueue([]);
-    setMergedDraft("");
+    setClassifiedDrafts({ policyClause: "", medicalDocs: "", insurerNotice: "" });
     setQueueWarning(null);
     setLastAppliedNotice(null);
   };
 
-  const inferTargetFromResults = (items: VisionQueueItem[]): VisionTargetField => {
-    // 若使用者有手動點選目標欄位，優先尊重使用者選擇
-    if (userPickedTargetRef.current) return targetFieldRef.current;
-    const done = items.filter((i) => i.status === "done" && i.result);
-    if (done.length === 0) return targetFieldRef.current;
-    const types = done.map((i) => i.result!.structured.documentMeta.documentType);
-    if (types.every((t) => t === "保單條款")) return "policyClause";
-    if (types.every((t) => t === "保險公司照會／拒賠函")) return "insurerNotice";
-    return targetFieldRef.current;
+  const handleReassignItemField = (id: string, nextField: VisionTargetField) => {
+    setQueue((prev) => {
+      const next = prev.map((item) =>
+        item.id === id ? { ...item, assignedField: nextField } : item
+      );
+      const { batch } = buildClassifiedBatch(next);
+      setClassifiedDrafts(batch);
+      return next;
+    });
+    setReviewTab(nextField);
   };
 
   const scanSingleQueueItem = async (
@@ -357,18 +393,23 @@ export function VisionScannerPanel({
       );
 
       setProxyFailedFallback(false);
+      // 依 AI 辨識出的單據類型自動精準歸類至對應欄位（保單條款／醫療單據／照會拒賠函），絕不混在一起
+      const autoAssigned = classifyDocumentToField(
+        res.structured.documentMeta.documentType
+      );
       const updatedItem: VisionQueueItem = {
         ...currentItem,
         status: "done",
         result: res,
+        assignedField: autoAssigned,
         errorMessage: null,
       };
       setQueue((prev) => {
         const next = prev.map((item) =>
           item.id === itemId ? updatedItem : item
         );
-        const { mergedText } = buildMergedRedactedText(next);
-        setMergedDraft(mergedText);
+        const { batch } = buildClassifiedBatch(next);
+        setClassifiedDrafts(batch);
         return next;
       });
       return updatedItem;
@@ -378,7 +419,6 @@ export function VisionScannerPanel({
           ? err.message
           : "多模態視覺解析發生未預期錯誤，請稍後重試。";
 
-      // 若中繼端點失效或驗證失敗，自動展開備援設定讓同事可立即輸入暗號或暫用個人 API Key
       if (err instanceof VisionProxyError) {
         setProxyFailedFallback(true);
         setShowSettings(true);
@@ -392,6 +432,29 @@ export function VisionScannerPanel({
         )
       );
       return null;
+    }
+  };
+
+  const syncBatchAfterScan = (snapshot: VisionQueueItem[]) => {
+    const { batch, counts } = buildClassifiedBatch(snapshot);
+    setClassifiedDrafts(batch);
+
+    // 切換覆核分頁至第一個有內容的分類
+    if (counts.policyClause > 0) setReviewTab("policyClause");
+    else if (counts.medicalDocs > 0) setReviewTab("medicalDocs");
+    else if (counts.insurerNotice > 0) setReviewTab("insurerNotice");
+
+    const hasAny =
+      batch.policyClause || batch.medicalDocs || batch.insurerNotice;
+    if (hasAny) {
+      onAutoFillBatch(batch);
+      const summaryParts: string[] = [];
+      if (counts.policyClause > 0) summaryParts.push(`1. 保單條款（${counts.policyClause} 檔）`);
+      if (counts.medicalDocs > 0) summaryParts.push(`2. 診斷書／收據（${counts.medicalDocs} 檔）`);
+      if (counts.insurerNotice > 0) summaryParts.push(`3. 照會／拒賠函（${counts.insurerNotice} 檔）`);
+      setLastAppliedNotice(
+        `已完成自動分類並分別填入下方對應方格：${summaryParts.join("、")}（彼此獨立不混雜；若個別檔案需改分類，可於左側檔案卡調整「歸類至」）。`
+      );
     }
   };
 
@@ -449,25 +512,10 @@ export function VisionScannerPanel({
       const workerCount = Math.min(BATCH_CONCURRENCY, pendingIds.length);
       await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-      // 同步整合最新完成狀態（不依賴 setTimeout 避免 race condition）
       const finalSnapshot = queueRef.current.map(
         (item) => updatedMap.get(item.id) ?? item
       );
-      const { mergedText } = buildMergedRedactedText(finalSnapshot);
-      if (mergedText.trim()) {
-        const resolvedField = inferTargetFromResults(finalSnapshot);
-        if (resolvedField !== targetFieldRef.current) {
-          setTargetField(resolvedField);
-          targetFieldRef.current = resolvedField;
-        }
-        setMergedDraft(mergedText);
-        onAutoFill(resolvedField, mergedText);
-        const label =
-          TARGET_FIELD_OPTIONS.find((t) => t.id === resolvedField)?.label ?? "";
-        setLastAppliedNotice(
-          `解析完成！已自動將內容（去識別化）填入下方「${label}」欄位；如需改放其他欄位，可於下方直接切換按鈕一鍵帶入。`
-        );
-      }
+      syncBatchAfterScan(finalSnapshot);
     } finally {
       setIsBatchRunning(false);
     }
@@ -486,16 +534,7 @@ export function VisionScannerPanel({
       const finalSnapshot = queueRef.current.map((item) =>
         item.id === itemId && resItem ? resItem : item
       );
-      const { mergedText } = buildMergedRedactedText(finalSnapshot);
-      if (mergedText.trim()) {
-        const resolvedField = inferTargetFromResults(finalSnapshot);
-        if (resolvedField !== targetFieldRef.current) {
-          setTargetField(resolvedField);
-          targetFieldRef.current = resolvedField;
-        }
-        setMergedDraft(mergedText);
-        onAutoFill(resolvedField, mergedText);
-      }
+      syncBatchAfterScan(finalSnapshot);
     } finally {
       setIsBatchRunning(false);
     }
@@ -538,43 +577,49 @@ export function VisionScannerPanel({
     }
   };
 
-  const handleMergeAndAnalyze = (overrideField?: VisionTargetField) => {
-    const destField = overrideField ?? targetField;
-    if (overrideField) {
-      userPickedTargetRef.current = true;
-      setTargetField(overrideField);
-      targetFieldRef.current = overrideField;
+  const bucketCounts = useMemo(() => {
+    const counts: Record<VisionTargetField, number> = {
+      policyClause: 0,
+      medicalDocs: 0,
+      insurerNotice: 0,
+    };
+    for (const item of doneItems) {
+      const f =
+        item.assignedField ??
+        classifyDocumentToField(item.result!.structured.documentMeta.documentType);
+      counts[f] += 1;
     }
-    const safeText = redactPiiText(mergedDraft.trim()).redactedText;
-    if (!safeText) {
-      setQueueWarning("目前沒有可帶入的辨識內容，請先完成至少 1 份檔案解析。");
-      return;
-    }
-    setMergedDraft(safeText);
-    onConfirmApply(destField, safeText);
-    const label =
-      TARGET_FIELD_OPTIONS.find((t) => t.id === destField)?.label ?? "";
-    setLastAppliedNotice(
-      `已將全部 ${doneItems.length} 份已辨識內容（含個資去識別化遮罩）合併帶入「${label}」並啟動理賠攻防分析！`
-    );
-  };
+    return counts;
+  }, [doneItems]);
 
-  const handleOnlyFillField = (destField: VisionTargetField) => {
-    userPickedTargetRef.current = true;
-    setTargetField(destField);
-    targetFieldRef.current = destField;
-    const safeText = redactPiiText(mergedDraft.trim()).redactedText;
-    if (!safeText) {
+  const handleConfirmClassifiedApply = (triggerAnalysis: boolean) => {
+    const safeBatch: ClassifiedVisionBatch = {
+      policyClause: redactPiiText(classifiedDrafts.policyClause.trim()).redactedText,
+      medicalDocs: redactPiiText(classifiedDrafts.medicalDocs.trim()).redactedText,
+      insurerNotice: redactPiiText(classifiedDrafts.insurerNotice.trim()).redactedText,
+    };
+
+    if (
+      !safeBatch.policyClause &&
+      !safeBatch.medicalDocs &&
+      !safeBatch.insurerNotice
+    ) {
       setQueueWarning("目前沒有可帶入的辨識內容，請先完成至少 1 份檔案解析。");
       return;
     }
-    setMergedDraft(safeText);
-    onAutoFill(destField, safeText);
-    const label =
-      TARGET_FIELD_OPTIONS.find((t) => t.id === destField)?.label ?? "";
-    setLastAppliedNotice(
-      `已將全部 ${doneItems.length} 份辨識內容填入下方「${label}」格子內（尚未觸發分析，您可繼續掃描其他單據後再按分析）。`
-    );
+
+    setClassifiedDrafts(safeBatch);
+    if (triggerAnalysis) {
+      onConfirmApplyBatch(safeBatch);
+      setLastAppliedNotice(
+        "已依分類各自帶入下方「1. 保單條款」、「2. 診斷書／收據」、「3. 照會／拒賠函」（已去識別化、絕不混雜）並立即啟動理賠攻防分析！"
+      );
+    } else {
+      onAutoFillBatch(safeBatch);
+      setLastAppliedNotice(
+        "已依分類各自填入下方對應方格（尚未執行分析，您可繼續補充或修改）。"
+      );
+    }
   };
 
   return (
@@ -805,10 +850,10 @@ export function VisionScannerPanel({
         </div>
       )}
 
-      {/* 步驟 A：選擇目標帶入欄位 */}
+      {/* 步驟 A：選擇解析提示重點（系統仍會依單據類型自動分欄，不混雜） */}
       <div className="mt-4">
         <div className="text-xs font-bold text-slate-800">
-          步驟 A｜選擇本批次單據解析後要合併帶入的欄位：
+          步驟 A｜選擇主要掃描類型（若同批混傳保單＋診斷書＋收據，系統會自動分流至各自方格）：
         </div>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {TARGET_FIELD_OPTIONS.map((opt) => (
@@ -816,7 +861,6 @@ export function VisionScannerPanel({
               key={opt.id}
               type="button"
               onClick={() => {
-                userPickedTargetRef.current = true;
                 setTargetField(opt.id);
                 targetFieldRef.current = opt.id;
               }}
@@ -1162,6 +1206,37 @@ export function VisionScannerPanel({
                       </span>
                     </div>
 
+                    {/* 單檔歸類選擇器：可隨時微調該檔案要送入 1 / 2 / 3 哪一格 */}
+                    <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
+                      <span className="font-bold text-slate-600">歸類至：</span>
+                      {(
+                        [
+                          ["policyClause", "1. 保單條款"],
+                          ["medicalDocs", "2. 診斷書／收據"],
+                          ["insurerNotice", "3. 照會／拒賠函"],
+                        ] as const
+                      ).map(([fId, fLabel]) => {
+                        const currentAssigned =
+                          item.assignedField ??
+                          classifyDocumentToField(s.documentMeta.documentType);
+                        const active = currentAssigned === fId;
+                        return (
+                          <button
+                            key={fId}
+                            type="button"
+                            onClick={() => handleReassignItemField(item.id, fId)}
+                            className={`rounded-md border px-2 py-0.5 font-bold transition ${
+                              active
+                                ? "border-indigo-700 bg-indigo-700 text-white"
+                                : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            {fLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     {/* 該檔視覺模糊風險黃色警示 */}
                     {s.qualityAndVerification.visualBlurWarnings.length > 0 && (
                       <div className="mt-2 rounded-lg border border-amber-400 bg-amber-50 p-2.5 text-[11px] text-amber-950">
@@ -1246,25 +1321,51 @@ export function VisionScannerPanel({
               })}
             </div>
 
-            {/* 右側：合併後可編輯覆核區 ＋ 一鍵帶入主分析區 */}
+            {/* 右側：分欄獨立人工覆核修正區 ＋ 依分類一鍵帶入分析 */}
             <div className="flex flex-col rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-              <label
-                htmlFor="vision-batch-merged-review"
-                className="text-xs font-bold text-indigo-950"
-              >
-                合併後人工覆核修正區（已自動遮罩個資，可直接編修任何字詞或金額）
-              </label>
+              <div className="text-xs font-bold text-indigo-950">
+                分欄人工覆核修正區（已依單據類型自動分開，絕不混雜）
+              </div>
               <p className="mt-0.5 text-[11px] text-slate-600">
-                已自動彙整所有解析完成之檔案內容；確認無誤後點下方按鈕，將合併帶入「
-                {TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label}
-                」並立即執行理賠攻防分析。
+                切換下方分頁可分別檢視與編修各欄位文字（皆已去識別化），點綠鍵即各自帶入對應方格並啟動分析。
               </p>
+
+              {/* 三分類檢視切換分頁 */}
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["policyClause", `1. 保單條款（${bucketCounts.policyClause} 檔）`],
+                    ["medicalDocs", `2. 診斷書／收據（${bucketCounts.medicalDocs} 檔）`],
+                    ["insurerNotice", `3. 照會／拒賠函（${bucketCounts.insurerNotice} 檔）`],
+                  ] as const
+                ).map(([tabId, tabLabel]) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => setReviewTab(tabId)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      reviewTab === tabId
+                        ? "border-brand-800 bg-brand-800 text-white shadow-sm"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {tabLabel}
+                  </button>
+                ))}
+              </div>
+
               <textarea
                 id="vision-batch-merged-review"
-                rows={14}
-                value={mergedDraft}
-                onChange={(e) => setMergedDraft(e.target.value)}
-                className="mt-2.5 w-full flex-1 resize-y rounded-xl border border-indigo-300 bg-white p-3 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                rows={13}
+                value={classifiedDrafts[reviewTab]}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setClassifiedDrafts((prev) => ({ ...prev, [reviewTab]: val }));
+                }}
+                placeholder={`目前「${
+                  TARGET_FIELD_OPTIONS.find((t) => t.id === reviewTab)?.label
+                }」尚無歸類檔案（可於左側檔案卡調整「歸類至」按鈕）。`}
+                className="mt-2.5 w-full flex-1 resize-y rounded-xl border border-indigo-300 bg-white p-3 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
 
               {lastAppliedNotice && (
@@ -1274,56 +1375,22 @@ export function VisionScannerPanel({
                 </div>
               )}
 
-              <div className="mt-3 space-y-2">
-                <div className="text-[11px] font-bold text-indigo-900">
-                  點選要填入下方哪一個格子（僅填入、可再繼續掃描其他文件）：
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleOnlyFillField("policyClause")}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                      targetField === "policyClause"
-                        ? "border-brand-700 bg-brand-700 text-white"
-                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
-                    }`}
-                  >
-                    填入「1. 保單條款」
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOnlyFillField("medicalDocs")}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                      targetField === "medicalDocs"
-                        ? "border-brand-700 bg-brand-700 text-white"
-                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
-                    }`}
-                  >
-                    填入「2. 診斷書／收據」
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOnlyFillField("insurerNotice")}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                      targetField === "insurerNotice"
-                        ? "border-brand-700 bg-brand-700 text-white"
-                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
-                    }`}
-                  >
-                    填入「3. 照會／拒賠函」
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleMergeAndAnalyze()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
-                  >
-                    <ArrowRightCircle className="h-4 w-4" />
-                    帶入「{TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label}」並立即分析
-                  </button>
-                </div>
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleConfirmClassifiedApply(false)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-300 bg-white px-4 py-2 text-xs font-bold text-brand-800 hover:bg-brand-50"
+                >
+                  僅依分類填入下方各格
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmClassifiedApply(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
+                >
+                  <ArrowRightCircle className="h-4 w-4" />
+                  依分類帶入各欄並立即分析
+                </button>
               </div>
             </div>
           </div>

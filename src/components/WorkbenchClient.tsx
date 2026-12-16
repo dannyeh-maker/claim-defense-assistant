@@ -37,7 +37,7 @@ import {
 } from "@/lib/caseStorage";
 import { redactAllInputs } from "@/lib/piiRedactor";
 import type { AnalyzeResponse, BuiltInCase, ScenarioType } from "@/types/claim";
-import type { VisionTargetField } from "@/types/vision";
+import type { ClassifiedVisionBatch } from "@/types/vision";
 
 const SCENARIO_OPTIONS: Array<{
   id: ScenarioType;
@@ -273,36 +273,33 @@ export function WorkbenchClient() {
     }
   };
 
-  const handleVisionAutoFill = (
-    targetField: VisionTargetField,
-    redactedText: string
-  ) => {
-    const cleanText = redactedText.trim();
-    if (!cleanText) return;
-    setLastVisionSummary(cleanText);
-    if (targetField === "policyClause") {
-      setPolicyClause(cleanText);
-    } else if (targetField === "medicalDocs") {
-      setMedicalDocs(cleanText);
-    } else {
-      setInsurerNotice(cleanText);
+  const handleVisionAutoFillBatch = (batch: ClassifiedVisionBatch) => {
+    const summaryParts = [
+      batch.policyClause,
+      batch.medicalDocs,
+      batch.insurerNotice,
+    ].filter((s) => s.trim().length > 0);
+    if (summaryParts.length > 0) {
+      setLastVisionSummary(summaryParts.join("\n\n"));
     }
+    if (batch.policyClause.trim()) setPolicyClause(batch.policyClause.trim());
+    if (batch.medicalDocs.trim()) setMedicalDocs(batch.medicalDocs.trim());
+    if (batch.insurerNotice.trim()) setInsurerNotice(batch.insurerNotice.trim());
   };
 
-  const handleConfirmVisionApply = (
-    targetField: VisionTargetField,
-    editedRedactedText: string
-  ) => {
-    const cleanText = editedRedactedText.trim();
-    if (!cleanText) return;
-    setLastVisionSummary(cleanText);
+  const handleConfirmVisionApplyBatch = (batch: ClassifiedVisionBatch) => {
+    const nextPolicy = batch.policyClause.trim() || policyClause;
+    const nextMedical = batch.medicalDocs.trim() || medicalDocs;
+    const nextNotice = batch.insurerNotice.trim() || insurerNotice;
 
-    const nextPolicy =
-      targetField === "policyClause" ? cleanText : policyClause;
-    const nextMedical =
-      targetField === "medicalDocs" ? cleanText : medicalDocs;
-    const nextNotice =
-      targetField === "insurerNotice" ? cleanText : insurerNotice;
+    const summaryParts = [
+      batch.policyClause,
+      batch.medicalDocs,
+      batch.insurerNotice,
+    ].filter((s) => s.trim().length > 0);
+    if (summaryParts.length > 0) {
+      setLastVisionSummary(summaryParts.join("\n\n"));
+    }
 
     setPolicyClause(nextPolicy);
     setMedicalDocs(nextMedical);
@@ -630,8 +627,8 @@ export function WorkbenchClient() {
 
             {/* Multimodal Vision AI 單據視覺解析與人工覆核區 */}
             <VisionScannerPanel
-              onAutoFill={handleVisionAutoFill}
-              onConfirmApply={handleConfirmVisionApply}
+              onAutoFillBatch={handleVisionAutoFillBatch}
+              onConfirmApplyBatch={handleConfirmVisionApplyBatch}
             />
 
             {/* 3 Structured Text Input Areas */}
