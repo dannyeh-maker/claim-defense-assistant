@@ -9,9 +9,12 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  ExternalLink,
   FileCheck2,
   FileText,
+  Gavel,
   Info,
+  Landmark,
   MessageSquareQuote,
   PhoneCall,
   Printer,
@@ -23,7 +26,13 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { DoctorPrintModal } from "@/components/DoctorPrintModal";
-import type { AnalyzeResponse, AssessmentLevel, EvaluationDimension } from "@/types/claim";
+import type {
+  AnalyzeResponse,
+  AssessmentLevel,
+  EvaluationDimension,
+  VerificationCategory,
+  VerificationReference,
+} from "@/types/claim";
 
 interface ResultSectionsProps {
   result: AnalyzeResponse;
@@ -80,11 +89,61 @@ function DimensionCard({ dim }: { dim: EvaluationDimension }) {
   );
 }
 
+const VERIFICATION_CATEGORY_META: Array<{
+  id: VerificationCategory;
+  label: string;
+  badgeClass: string;
+  buttonClass: string;
+  icon: typeof Scale;
+}> = [
+  {
+    id: "court",
+    label: "法院判決／判例",
+    badgeClass: "bg-amber-100 text-amber-900 border-amber-200",
+    buttonClass:
+      "border-amber-300 bg-amber-50/70 text-amber-950 hover:bg-amber-100",
+    icon: Gavel,
+  },
+  {
+    id: "law",
+    label: "保險法／消保法／金保法",
+    badgeClass: "bg-brand-100 text-brand-900 border-brand-200",
+    buttonClass:
+      "border-brand-300 bg-brand-50/70 text-brand-950 hover:bg-brand-100",
+    icon: Scale,
+  },
+  {
+    id: "ruling",
+    label: "金管會／公會函釋",
+    badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-200",
+    buttonClass:
+      "border-emerald-300 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-100",
+    icon: Landmark,
+  },
+  {
+    id: "ombudsman",
+    label: "金融消費評議見解",
+    badgeClass: "bg-indigo-100 text-indigo-900 border-indigo-200",
+    buttonClass:
+      "border-indigo-300 bg-indigo-50/70 text-indigo-950 hover:bg-indigo-100",
+    icon: BookOpenCheck,
+  },
+  {
+    id: "medical",
+    label: "醫療與健保標準指引",
+    badgeClass: "bg-teal-100 text-teal-900 border-teal-200",
+    buttonClass:
+      "border-teal-300 bg-teal-50/70 text-teal-950 hover:bg-teal-100",
+    icon: Stethoscope,
+  },
+];
+
 export function ResultSections({ result }: ResultSectionsProps) {
   const [showRedactedPreview, setShowRedactedPreview] = useState(false);
   const [copiedDoctor, setCopiedDoctor] = useState(false);
   const [copiedAppeal, setCopiedAppeal] = useState(false);
   const [copiedScriptId, setCopiedScriptId] = useState<string | null>(null);
+  const [copiedRefId, setCopiedRefId] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [printModalTab, setPrintModalTab] = useState<"full_report" | "doctor_slip">(
     "full_report"
@@ -120,6 +179,16 @@ export function ResultSections({ result }: ResultSectionsProps) {
     }
   };
 
+  const handleCopyRef = async (ref: VerificationReference) => {
+    try {
+      await navigator.clipboard.writeText(ref.searchQuery);
+      setCopiedRefId(ref.id);
+      setTimeout(() => setCopiedRefId(null), 2000);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* 結果區塊快速跳轉列（含醒目的談判話稿快捷按鈕） */}
@@ -129,6 +198,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
           { href: "#sec-pii", label: "1. 個資遮罩", highlight: false },
           { href: "#sec-clause", label: "2. 條款拆解", highlight: false },
           { href: "#sec-dispute", label: "3. 風險與策略", highlight: false },
+          { href: "#sec-verify", label: "核實依據連結", highlight: false },
           { href: "#sec-doctor", label: "4A. 醫師清單", highlight: false },
           { href: "#sec-appeal", label: "4B. 申覆草稿", highlight: false },
           { href: "#sec-negotiation", label: "★ 4C. 談判教學與話稿", highlight: true },
@@ -424,7 +494,7 @@ export function ResultSections({ result }: ResultSectionsProps) {
           <div className="flex items-center gap-1.5">
             <BookOpenCheck className="h-4 w-4 text-brand-700" />
             <h3 className="text-sm font-bold text-slate-900">
-              本案引用之內建實務知識庫依據（{result.citedKnowledge.length} 筆）
+              本案引用之內建實務知識庫摘要（{result.citedKnowledge.length} 筆）
             </h3>
           </div>
           <div className="mt-2.5 grid gap-2.5 md:grid-cols-2">
@@ -446,6 +516,121 @@ export function ResultSections({ result }: ResultSectionsProps) {
           </div>
         </div>
       </section>
+
+      {/* 3B. 核實依據（分類可點擊官方檢索按鍵群組 ＋ 一鍵複製字號） */}
+      {result.verificationRefs && result.verificationRefs.length > 0 && (
+        <section
+          id="sec-verify"
+          className="scroll-mt-32 rounded-2xl border-2 border-brand-200 bg-white p-5 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+            <div className="flex items-center gap-2.5">
+              <Landmark className="h-5 w-5 text-brand-700" />
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  核實依據｜官方檢索入口與字號一鍵核對（共 {result.verificationRefs.length} 筆）
+                </h2>
+                <p className="text-xs text-slate-500">
+                  依「法院判決／判例」、「保險法／消保法／金保法」、「金管會／公會函釋」與「評議／醫療指引」分類整理，點擊即於新分頁開啟官方查詢入口。
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p>
+              <strong>核實提醒：</strong>
+              核實時請留意裁判字號、函釋文號與個案保單條款適用範圍，並以主管機關或司法機關最新公告為準。點擊按鍵會開啟對應之<strong>官方檢索入口</strong>，建議先點右側「<strong>複製字號</strong>」再直接貼上查詢核對。
+            </p>
+          </div>
+
+          <div className="mt-4 space-y-4">
+            {VERIFICATION_CATEGORY_META.map((cat) => {
+              const items = result.verificationRefs.filter(
+                (ref) => ref.category === cat.id
+              );
+              if (items.length === 0) return null;
+              const CatIcon = cat.icon;
+
+              return (
+                <div
+                  key={cat.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${cat.badgeClass}`}
+                    >
+                      <CatIcon className="h-3.5 w-3.5" />
+                      {cat.label}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      共 {items.length} 項
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+                    {items.map((ref) => (
+                      <div
+                        key={ref.id}
+                        className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold text-slate-900">
+                            {ref.citationCode}
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                            {ref.title}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {ref.officialPortalUrl ? (
+                            <a
+                              href={ref.officialPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`開啟 ${ref.portalLabel}（建議以字號「${ref.searchQuery}」查詢核對）`}
+                              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition ${cat.buttonClass}`}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{ref.portalLabel}</span>
+                            </a>
+                          ) : (
+                            <span className="inline-flex flex-1 items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
+                              {ref.portalLabel}
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyRef(ref)}
+                            title={`複製查詢字號：${ref.searchQuery}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                          >
+                            {copiedRefId === ref.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                已複製字號
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                複製字號
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 4. 給主治醫師的溝通重點清單 */}
       <section id="sec-doctor" className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

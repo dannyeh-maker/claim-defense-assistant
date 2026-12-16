@@ -11,6 +11,19 @@ export type DisputeCategoryId =
 
 export type KnowledgeItemType = "statute" | "letter" | "ruling" | "ombudsman" | "topic";
 
+export type VerificationCategory = "court" | "law" | "ruling" | "ombudsman" | "medical";
+
+export interface VerificationReference {
+  id: string;
+  category: VerificationCategory;
+  title: string;
+  citationCode: string;
+  officialPortalUrl: string | null;
+  portalLabel: string;
+  searchQuery: string;
+  isPortalEntry: boolean;
+}
+
 export type AssessmentLevel = "高" | "中" | "低" | "待補件確認";
 
 export interface KnowledgeItem {
@@ -23,6 +36,7 @@ export interface KnowledgeItem {
   applicableDisputes: DisputeCategoryId[];
   keywords: string[];
   caution?: string;
+  verificationRefs: VerificationReference[];
 }
 
 export interface CommonDisputeTopic {
@@ -172,6 +186,7 @@ export interface AnalyzeResponse {
   };
   strategies: DefenseStrategy[];
   citedKnowledge: KnowledgeItem[];
+  verificationRefs: VerificationReference[];
   doctorChecklist: {
     complianceNotice: string;
     items: DoctorChecklistItem[];

@@ -18,6 +18,7 @@ import type {
   NegotiationStep,
   RedLineWarning,
   ScenarioType,
+  VerificationReference,
 } from "@/types/claim";
 
 const SCENARIO_LABELS: Record<ScenarioType, string> = {
@@ -986,6 +987,15 @@ export function analyzeClaim(req: AnalyzeRequest): AnalyzeResponse {
   const disputes = detectDisputes(combinedSafeText);
   const matchedTopics = detectTopics(combinedSafeText);
   const citedKnowledge = retrieveKnowledge(disputes, matchedTopics, combinedSafeText);
+  const verificationMap = new Map<string, VerificationReference>();
+  for (const k of citedKnowledge) {
+    for (const ref of k.verificationRefs) {
+      if (!verificationMap.has(ref.id)) {
+        verificationMap.set(ref.id, ref);
+      }
+    }
+  }
+  const verificationRefs = Array.from(verificationMap.values());
   const evaluation = evaluateDimensions(
     clauseAnalysis,
     safeMedical,
@@ -1030,6 +1040,7 @@ export function analyzeClaim(req: AnalyzeRequest): AnalyzeResponse {
     evaluation,
     strategies,
     citedKnowledge,
+    verificationRefs,
     doctorChecklist,
     appealDraft,
     negotiationGuide,

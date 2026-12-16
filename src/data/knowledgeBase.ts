@@ -1,4 +1,24 @@
-import type { CommonDisputeTopic, KnowledgeItem } from "@/types/claim";
+import type {
+  CommonDisputeTopic,
+  KnowledgeItem,
+  VerificationReference,
+} from "@/types/claim";
+
+const PORTAL_MOJ_LAW = "https://law.moj.gov.tw/";
+const PORTAL_JUDICIAL = "https://judgment.judicial.gov.tw/";
+const PORTAL_FSC_LAW = "https://law.fsc.gov.tw/";
+const PORTAL_LIA_ROC = "https://www.lia-roc.org.tw/";
+const PORTAL_FOI = "https://www.foi.org.tw/";
+const PORTAL_NHI = "https://www.nhi.gov.tw/";
+
+function makeRef(
+  ref: Omit<VerificationReference, "isPortalEntry">
+): VerificationReference {
+  return {
+    ...ref,
+    isPortalEntry: ref.officialPortalUrl !== null,
+  };
+}
 
 /**
  * 內建實務知識庫（嚴格收錄工作坊核實之法規、函釋、法院判決與評議見解脈絡）
@@ -38,6 +58,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "定義",
     ],
     caution: "實務上法院會先檢視文意與締約真意，並非所有條款爭執均可直接跳至有利解釋。",
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-ins-54",
+        category: "law",
+        title: "強制規定與有利被保險人解釋原則",
+        citationCode: "保險法第54條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "保險法 第54條",
+      }),
+    ],
   },
   {
     id: "statute-ins-54-1",
@@ -68,6 +99,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "定型化契約",
       "限制權利",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-ins-54-1",
+        category: "law",
+        title: "定型化契約顯失公平條款無效",
+        citationCode: "保險法第54-1條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "保險法 第54-1條",
+      }),
+    ],
   },
   {
     id: "statute-ins-64",
@@ -95,6 +137,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "除斥期間",
       "因果關係",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-ins-64",
+        category: "law",
+        title: "要保人據實說明義務與除斥期間",
+        citationCode: "保險法第64條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "保險法 第64條",
+      }),
+    ],
   },
   {
     id: "statute-ins-65",
@@ -120,6 +173,26 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "時效抗辯",
       "時效中斷",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-ins-65",
+        category: "law",
+        title: "保險契約 2 年消滅時效與起算例外",
+        citationCode: "保險法第65條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "保險法 第65條",
+      }),
+      makeRef({
+        id: "ref-law-civil-144",
+        category: "law",
+        title: "消滅時效抗辯權與自願給付效力",
+        citationCode: "民法第144條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "民法 第144條",
+      }),
+    ],
   },
   {
     id: "statute-ins-127",
@@ -144,6 +217,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "既有疾病",
       "免責",
       "剖腹產",
+    ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-ins-127",
+        category: "law",
+        title: "訂約時已在疾病或妊娠情況之免責",
+        citationCode: "保險法第127條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "保險法 第127條",
+      }),
     ],
   },
   {
@@ -173,6 +257,26 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "DM",
       "文宣",
       "有利消費者",
+    ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-cpa-11-12-22",
+        category: "law",
+        title: "定型化契約平等互惠、顯失公平與廣告真實",
+        citationCode: "消費者保護法第11、12、22條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "消費者保護法 第11條 第12條 第22條",
+      }),
+      makeRef({
+        id: "ref-law-cpa-rule-14",
+        category: "law",
+        title: "定型化契約顯失公平判斷基準",
+        citationCode: "消費者保護法施行細則第14條",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "消費者保護法施行細則 第14條",
+      }),
     ],
   },
   {
@@ -205,6 +309,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "一定額度",
       "再議",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-law-fcpa",
+        category: "law",
+        title: "公平待客原則、評議程序與一定額度規範",
+        citationCode: "金融消費者保護法",
+        officialPortalUrl: PORTAL_MOJ_LAW,
+        portalLabel: "全國法規資料庫（開啟官方檢索入口）",
+        searchQuery: "金融消費者保護法",
+      }),
+    ],
   },
 
   // ==================== 主管機關與公會函釋 ====================
@@ -234,6 +349,35 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "09902658711",
       "10602542670",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-ruling-99090250",
+        category: "ruling",
+        title: "門診手術高度替代性與協議從寬處理脈絡",
+        citationCode: "壽會博字第99090250號",
+        officialPortalUrl: PORTAL_LIA_ROC,
+        portalLabel: "人壽保險公會（開啟官方檢索入口）",
+        searchQuery: "壽會博字第99090250號",
+      }),
+      makeRef({
+        id: "ref-ruling-09902658711",
+        category: "ruling",
+        title: "醫療技術進步具替代性之從寬認定函釋",
+        citationCode: "金管保理字第09902658711號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保理字第09902658711號",
+      }),
+      makeRef({
+        id: "ref-ruling-10602542670",
+        category: "ruling",
+        title: "有收取保費承擔危險對價之協議給付原則",
+        citationCode: "金管保壽字第10602542670號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保壽字第10602542670號",
+      }),
+    ],
   },
   {
     id: "letter-10302026480",
@@ -257,6 +401,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "手術表",
       "未列載",
       "10302026480",
+    ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-ruling-10302026480",
+        category: "ruling",
+        title: "實支實付示範條款第7條手術「程度相當」協議原則",
+        citationCode: "金管保壽字第10302026480號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保壽字第10302026480號",
+      }),
     ],
   },
   {
@@ -285,6 +440,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "白內障",
       "10102075411",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-ruling-10102075411",
+        category: "ruling",
+        title: "協議給付不得要求簽立放棄未來相同手術同意書",
+        citationCode: "金管保理字第10102075411號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保理字第10102075411號",
+      }),
+    ],
   },
   {
     id: "letter-09502525050-09802521502",
@@ -312,6 +478,26 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "09502525050",
       "09802521502",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-ruling-09502525050",
+        category: "ruling",
+        title: "實支實付限額與日額從優認定函釋",
+        citationCode: "金管保二字第09502525050號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保二字第09502525050號",
+      }),
+      makeRef({
+        id: "ref-ruling-09802521502",
+        category: "ruling",
+        title: "實支實付與日額轉換保障從優處理脈絡",
+        citationCode: "金管保二字第09802521502號",
+        officialPortalUrl: PORTAL_FSC_LAW,
+        portalLabel: "金管會主管法規查詢系統（開啟官方檢索入口）",
+        searchQuery: "金管保二字第09802521502號",
+      }),
+    ],
   },
 
   // ==================== 法院判決與評議見解 ====================
@@ -336,6 +522,26 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "解除契約",
       "告知義務",
       "64條",
+    ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-court-86-2113",
+        category: "court",
+        title: "保險法第64條與民法詐欺解除契約競合要旨",
+        citationCode: "最高法院86年台上字第2113號",
+        officialPortalUrl: PORTAL_JUDICIAL,
+        portalLabel: "司法院裁判書系統（開啟官方檢索入口）",
+        searchQuery: "最高法院 86年台上字第2113號",
+      }),
+      makeRef({
+        id: "ref-court-76-180",
+        category: "court",
+        title: "保險契約解除權行使對象與除斥期間要旨",
+        citationCode: "最高法院76年台上字第180號",
+        officialPortalUrl: PORTAL_JUDICIAL,
+        portalLabel: "司法院裁判書系統（開啟官方檢索入口）",
+        searchQuery: "最高法院 76年台上字第180號",
+      }),
     ],
   },
   {
@@ -366,6 +572,35 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "107年度再易字第15號",
     ],
     caution: "不同年代保單條款對「化學治療」定義差異極大，引用本組判決脈絡時必須先比對實際保單條款。",
+    verificationRefs: [
+      makeRef({
+        id: "ref-court-tc-105-35",
+        category: "court",
+        title: "乳癌口服荷爾蒙藥物與癌症保單化療解釋",
+        citationCode: "臺灣臺中地方法院105年度保險字第35號",
+        officialPortalUrl: PORTAL_JUDICIAL,
+        portalLabel: "司法院裁判書系統（開啟官方檢索入口）",
+        searchQuery: "臺灣臺中地方法院 105年度保險字第35號",
+      }),
+      makeRef({
+        id: "ref-court-tch-106-7",
+        category: "court",
+        title: "乳癌口服荷爾蒙藥物（Tamoxifen）化療認定上訴審",
+        citationCode: "臺灣高等法院臺中分院106年度保險上易字第7號",
+        officialPortalUrl: PORTAL_JUDICIAL,
+        portalLabel: "司法院裁判書系統（開啟官方檢索入口）",
+        searchQuery: "臺灣高等法院臺中分院 106年度保險上易字第7號",
+      }),
+      makeRef({
+        id: "ref-court-tch-107-15",
+        category: "court",
+        title: "乳癌口服抗癌藥物條款解釋再審判決",
+        citationCode: "臺灣高等法院臺中分院107年度再易字第15號",
+        officialPortalUrl: PORTAL_JUDICIAL,
+        portalLabel: "司法院裁判書系統（開啟官方檢索入口）",
+        searchQuery: "臺灣高等法院臺中分院 107年度再易字第15號",
+      }),
+    ],
   },
   {
     id: "ombudsman-surgery-acs-ama",
@@ -402,6 +637,35 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "息肉",
       "牙周翻瓣",
     ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-omb-surgery-def",
+        category: "ombudsman",
+        title: "評議中心：手術定義、刀名放療與處置認定見解脈絡",
+        citationCode: "金融消費評議中心（手術與特定處置認定）",
+        officialPortalUrl: PORTAL_FOI,
+        portalLabel: "金融消費評議中心（開啟官方檢索入口）",
+        searchQuery: "手術 2-2-7 處置 放射治療",
+      }),
+      makeRef({
+        id: "ref-med-nhi-227-226",
+        category: "medical",
+        title: "健保醫療服務給付項目及支付標準（2-2-7 手術篇 / 2-2-6 處置篇）",
+        citationCode: "全民健康保險支付標準 第二部第二章第6、7節",
+        officialPortalUrl: PORTAL_NHI,
+        portalLabel: "衛福部健保署（開啟官方檢索入口）",
+        searchQuery: "全民健康保險醫療服務給付項目及支付標準 第二部第二章第七節",
+      }),
+      makeRef({
+        id: "ref-med-acs-ama",
+        category: "medical",
+        title: "外科手術結構性改變定義參考（僅提供字號／關鍵字核對）",
+        citationCode: "ACS / AMA 外科手術定義（侵入性組織結構改變）",
+        officialPortalUrl: null,
+        portalLabel: "無單一台灣官方入口（建議以關鍵字查詢核對）",
+        searchQuery: "ACS AMA 外科手術定義 組織結構改變",
+      }),
+    ],
   },
   {
     id: "ombudsman-outpatient-cancer-limitation",
@@ -430,6 +694,17 @@ export const KNOWLEDGE_BASE: KnowledgeItem[] = [
       "消滅時效",
       "起算",
       "門診手術",
+    ],
+    verificationRefs: [
+      makeRef({
+        id: "ref-omb-outpatient-limitation",
+        category: "ombudsman",
+        title: "評議中心：門診手術／癌症門診治療與消滅時效起算爭議",
+        citationCode: "金融消費評議中心（門診治療與時效爭議）",
+        officialPortalUrl: PORTAL_FOI,
+        portalLabel: "金融消費評議中心（開啟官方檢索入口）",
+        searchQuery: "門診手術 門診化療 消滅時效",
+      }),
     ],
   },
 ];
