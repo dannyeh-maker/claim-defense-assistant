@@ -28,8 +28,9 @@ function resolveCorsHeaders(request, env) {
 
   return {
     "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Team-Passcode",
+    "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
 }
@@ -53,18 +54,37 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
 
+      const geminiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+      const teamPasscode =
+        typeof env.TEAM_ACCESS_PASSCODE === "string" ? env.TEAM_ACCESS_PASSCODE.trim() : "";
+
+      // GET 健康檢查與密鑰狀態診斷（絕不回傳任何真實密鑰值）
+      if (request.method === "GET") {
+        return jsonResponse(
+          {
+            ok: true,
+            service: "claim-vision-proxy",
+            modelDefault: DEFAULT_MODEL,
+            hasGeminiKey: Boolean(geminiKey),
+            requiresPasscode: Boolean(teamPasscode),
+          },
+          200,
+          corsHeaders
+        );
+      }
+
       if (request.method !== "POST") {
         return jsonResponse(
-          { error: "僅支援 POST 請求。", code: "METHOD_NOT_ALLOWED" },
+          { error: "僅支援 GET（狀態檢查）與 POST（單據解析）請求。", code: "METHOD_NOT_ALLOWED" },
           405,
           corsHeaders
         );
       }
 
       // 選填：團隊存取暗號驗證
-      if (env.TEAM_ACCESS_PASSCODE) {
-        const provided = request.headers.get("X-Team-Passcode") || "";
-        if (provided !== env.TEAM_ACCESS_PASSCODE) {
+      if (teamPasscode) {
+        const provided = (request.headers.get("X-Team-Passcode") || "").trim();
+        if (provided !== teamPasscode) {
           return jsonResponse(
             {
               error: "團隊存取暗號驗證失敗，請確認暗號是否正確。",
@@ -76,7 +96,7 @@ export default {
         }
       }
 
-      if (!env.GEMINI_API_KEY) {
+      if (!geminiKey) {
         return jsonResponse(
           {
             error:
@@ -138,7 +158,7 @@ export default {
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
-      )}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+      )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
 
       // 相容 gemini-3.5-flash-lite：不傳 temperature/topK/topP/penalty，且明確指定 role: "user"
       const generationConfig = {

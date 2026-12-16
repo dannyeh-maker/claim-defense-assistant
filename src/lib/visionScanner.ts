@@ -48,8 +48,72 @@ const VALID_RECEIPT_CATEGORIES = new Set<ReceiptItemCategory>([
   "其他",
 ]);
 
+export interface ProxyHealthStatus {
+  reachable: boolean;
+  hasGeminiKey: boolean;
+  requiresPasscode: boolean;
+  modelDefault?: string;
+  message: string;
+}
+
+export async function checkProxyHealth(
+  proxyEndpoint: string
+): Promise<ProxyHealthStatus> {
+  const endpoint = proxyEndpoint.trim();
+  if (!endpoint) {
+    return {
+      reachable: false,
+      hasGeminiKey: false,
+      requiresPasscode: false,
+      message: "尚未填入中繼端點網址。",
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return {
+        reachable: false,
+        hasGeminiKey: false,
+        requiresPasscode: false,
+        message: `中繼端點回應異常（HTTP ${res.status}）。`,
+      };
+    }
+    const data = (await res.json()) as {
+      hasGeminiKey?: boolean;
+      requiresPasscode?: boolean;
+      modelDefault?: string;
+    };
+    const hasKey = Boolean(data?.hasGeminiKey);
+    const reqPass = Boolean(data?.requiresPasscode);
+    return {
+      reachable: true,
+      hasGeminiKey: hasKey,
+      requiresPasscode: reqPass,
+      modelDefault: data?.modelDefault,
+      message: hasKey
+        ? `中繼端點連線正常且已設定伺服器密鑰（預設模型：${data?.modelDefault || DEFAULT_VISION_MODEL}${reqPass ? "｜需輸入團隊存取暗號" : "｜免暗號直接可用"}）。`
+        : "中繼端點連線正常，但伺服器尚未設定 GEMINI_API_KEY 密鑰（請執行 scripts/set-proxy-secret.ps1 或至 Cloudflare 後台新增 Secret；或先切換下方備援個人 API Key）。",
+    };
+  } catch {
+    return {
+      reachable: false,
+      hasGeminiKey: false,
+      requiresPasscode: false,
+      message: "無法連線至中繼端點（可能網址錯誤、逾時或 CORS 未開通）。",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 const HIGH_COST_MATERIAL_REGEX =
-  /水晶體|人工水晶體|達文西|標靶|免疫|自費藥|骨粉|再生膜|凝集儀|止血|導引|模具|支架|人工關節|雷射|羊膜|PRP|靜脈膠/i;
+  /水晶體|人工水晶體|達文西|標靶|免疫|化療|荷爾蒙|Tamoxifen|自費藥|骨粉|再生膜|凝集儀|止血|導引|模具|支架|人工關節|雷射|羊膜|PRP|靜脈膠/i;
 
 export function validateVisionFile(file: File): string | null {
   const lower = file.name.toLowerCase();
@@ -267,6 +331,7 @@ function sanitizeAndVerifyStructured(raw: unknown): {
     const nhiPay = Number.isFinite(Number(r.nhiPay)) ? Number(r.nhiPay) : 0;
     const isHighCostMaterial =
       (category === "特殊材料費" && selfPay >= 3000) ||
+      (category === "藥費" && selfPay >= 2000 && HIGH_COST_MATERIAL_REGEX.test(`${itemName} ${note}`)) ||
       (selfPay >= 5000 && HIGH_COST_MATERIAL_REGEX.test(`${itemName} ${note}`));
 
     return {

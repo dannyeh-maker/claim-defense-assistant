@@ -29,8 +29,10 @@ import { DEFAULT_PROXY_ENDPOINT, HAS_CONFIGURED_PROXY } from "@/lib/visionConfig
 import {
   MAX_VISION_FILE_BYTES,
   VisionProxyError,
+  checkProxyHealth,
   scanMedicalDocumentWithVision,
   validateVisionFile,
+  type ProxyHealthStatus,
 } from "@/lib/visionScanner";
 import {
   DEFAULT_VISION_MODEL,
@@ -125,6 +127,8 @@ export function VisionScannerPanel({
   // 已設定中繼端時預設收合設定面板，不干擾同事操作
   const [showSettings, setShowSettings] = useState(false);
   const [proxyFailedFallback, setProxyFailedFallback] = useState(false);
+  const [proxyHealth, setProxyHealth] = useState<ProxyHealthStatus | null>(null);
+  const [isCheckingProxy, setIsCheckingProxy] = useState(false);
 
   const [queue, setQueue] = useState<VisionQueueItem[]>([]);
   const queueRef = useRef<VisionQueueItem[]>([]);
@@ -477,6 +481,20 @@ export function VisionScannerPanel({
 
   const isConfigured = hasActiveProxy || Boolean(apiKey.trim());
 
+  const handleCheckProxyHealth = async () => {
+    setIsCheckingProxy(true);
+    setProxyHealth(null);
+    try {
+      const status = await checkProxyHealth(proxyEndpoint);
+      setProxyHealth(status);
+      if (status.reachable && status.hasGeminiKey) {
+        setProxyFailedFallback(false);
+      }
+    } finally {
+      setIsCheckingProxy(false);
+    }
+  };
+
   const handleMergeAndAnalyze = () => {
     const safeText = redactPiiText(mergedDraft.trim()).redactedText;
     if (!safeText) {
@@ -671,8 +689,43 @@ export function VisionScannerPanel({
             </div>
           </div>
 
-          {isConfigured && (
-            <div className="mt-3 flex justify-end">
+          {proxyHealth && (
+            <div
+              className={`mt-3 rounded-lg border px-3 py-2 text-[11px] font-semibold ${
+                proxyHealth.reachable && proxyHealth.hasGeminiKey
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                  : "border-amber-300 bg-amber-50 text-amber-950"
+              }`}
+            >
+              {proxyHealth.message}
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            {connectionMode === "proxy_endpoint" ? (
+              <button
+                type="button"
+                disabled={isCheckingProxy || !proxyEndpoint.trim()}
+                onClick={() => void handleCheckProxyHealth()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {isCheckingProxy ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    正在檢測中繼狀態...
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    測試中繼連線與密鑰狀態
+                  </>
+                )}
+              </button>
+            ) : (
+              <span />
+            )}
+
+            {isConfigured && (
               <button
                 type="button"
                 onClick={() => setShowSettings(false)}
@@ -680,8 +733,8 @@ export function VisionScannerPanel({
               >
                 完成並收合設定
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
