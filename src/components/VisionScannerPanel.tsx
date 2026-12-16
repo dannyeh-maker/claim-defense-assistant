@@ -116,6 +116,9 @@ export function VisionScannerPanel({
   onConfirmApply,
 }: VisionScannerPanelProps) {
   const [targetField, setTargetField] = useState<VisionTargetField>("medicalDocs");
+  const targetFieldRef = useRef<VisionTargetField>("medicalDocs");
+  targetFieldRef.current = targetField;
+  const userPickedTargetRef = useRef<boolean>(false);
   // 若已設定環境變數 NEXT_PUBLIC_PROXY_ENDPOINT，預設啟用團隊中繼模式（免手動輸入 API Key）
   const [connectionMode, setConnectionMode] = useState<VisionConnectionMode>(
     HAS_CONFIGURED_PROXY ? "proxy_endpoint" : "direct_gemini"
@@ -315,9 +318,22 @@ export function VisionScannerPanel({
     setLastAppliedNotice(null);
   };
 
-  const scanSingleQueueItem = async (itemId: string): Promise<void> => {
+  const inferTargetFromResults = (items: VisionQueueItem[]): VisionTargetField => {
+    // 若使用者有手動點選目標欄位，優先尊重使用者選擇
+    if (userPickedTargetRef.current) return targetFieldRef.current;
+    const done = items.filter((i) => i.status === "done" && i.result);
+    if (done.length === 0) return targetFieldRef.current;
+    const types = done.map((i) => i.result!.structured.documentMeta.documentType);
+    if (types.every((t) => t === "保單條款")) return "policyClause";
+    if (types.every((t) => t === "保險公司照會／拒賠函")) return "insurerNotice";
+    return targetFieldRef.current;
+  };
+
+  const scanSingleQueueItem = async (
+    itemId: string
+  ): Promise<VisionQueueItem | null> => {
     const currentItem = queueRef.current.find((x) => x.id === itemId);
-    if (!currentItem) return;
+    if (!currentItem) return null;
 
     setQueue((prev) =>
       prev.map((item) =>
@@ -330,7 +346,7 @@ export function VisionScannerPanel({
     try {
       const res = await scanMedicalDocumentWithVision(
         currentItem.file,
-        targetField,
+        targetFieldRef.current,
         {
           connectionMode,
           apiKey,
@@ -341,16 +357,21 @@ export function VisionScannerPanel({
       );
 
       setProxyFailedFallback(false);
+      const updatedItem: VisionQueueItem = {
+        ...currentItem,
+        status: "done",
+        result: res,
+        errorMessage: null,
+      };
       setQueue((prev) => {
         const next = prev.map((item) =>
-          item.id === itemId
-            ? { ...item, status: "done" as const, result: res, errorMessage: null }
-            : item
+          item.id === itemId ? updatedItem : item
         );
         const { mergedText } = buildMergedRedactedText(next);
         setMergedDraft(mergedText);
         return next;
       });
+      return updatedItem;
     } catch (err) {
       const message =
         err instanceof Error
@@ -370,10 +391,11 @@ export function VisionScannerPanel({
             : item
         )
       );
+      return null;
     }
   };
 
-  // 2 併發安全批次佇列：單檔失敗僅標記失敗，不中斷其餘檔案
+  // 逐檔安全批次佇列（一次 1 檔）：單檔失敗僅標記失敗，不中斷其餘檔案
   const handleStartBatchScan = async () => {
     if (queue.length === 0) {
       setQueueWarning("請先選擇圖片／PDF 或使用手機拍照加入至少 1 個檔案。");
@@ -410,27 +432,42 @@ export function VisionScannerPanel({
 
     try {
       const pendingIds = targets.map((t) => t.id);
+      const updatedMap = new Map<string, VisionQueueItem>();
       let cursor = 0;
 
       const worker = async () => {
         while (cursor < pendingIds.length) {
           const nextId = pendingIds[cursor];
           cursor += 1;
-          await scanSingleQueueItem(nextId);
+          const resItem = await scanSingleQueueItem(nextId);
+          if (resItem) {
+            updatedMap.set(nextId, resItem);
+          }
         }
       };
 
       const workerCount = Math.min(BATCH_CONCURRENCY, pendingIds.length);
       await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-      // 批次完成後自動同步最新合併結果（去識別化）至草稿與主分析區
-      setTimeout(() => {
-        const { mergedText } = buildMergedRedactedText(queueRef.current);
-        if (mergedText.trim()) {
-          setMergedDraft(mergedText);
-          onAutoFill(targetField, mergedText);
+      // 同步整合最新完成狀態（不依賴 setTimeout 避免 race condition）
+      const finalSnapshot = queueRef.current.map(
+        (item) => updatedMap.get(item.id) ?? item
+      );
+      const { mergedText } = buildMergedRedactedText(finalSnapshot);
+      if (mergedText.trim()) {
+        const resolvedField = inferTargetFromResults(finalSnapshot);
+        if (resolvedField !== targetFieldRef.current) {
+          setTargetField(resolvedField);
+          targetFieldRef.current = resolvedField;
         }
-      }, 60);
+        setMergedDraft(mergedText);
+        onAutoFill(resolvedField, mergedText);
+        const label =
+          TARGET_FIELD_OPTIONS.find((t) => t.id === resolvedField)?.label ?? "";
+        setLastAppliedNotice(
+          `解析完成！已自動將內容（去識別化）填入下方「${label}」欄位；如需改放其他欄位，可於下方直接切換按鈕一鍵帶入。`
+        );
+      }
     } finally {
       setIsBatchRunning(false);
     }
@@ -445,14 +482,20 @@ export function VisionScannerPanel({
     setQueueWarning(null);
     setIsBatchRunning(true);
     try {
-      await scanSingleQueueItem(itemId);
-      setTimeout(() => {
-        const { mergedText } = buildMergedRedactedText(queueRef.current);
-        if (mergedText.trim()) {
-          setMergedDraft(mergedText);
-          onAutoFill(targetField, mergedText);
+      const resItem = await scanSingleQueueItem(itemId);
+      const finalSnapshot = queueRef.current.map((item) =>
+        item.id === itemId && resItem ? resItem : item
+      );
+      const { mergedText } = buildMergedRedactedText(finalSnapshot);
+      if (mergedText.trim()) {
+        const resolvedField = inferTargetFromResults(finalSnapshot);
+        if (resolvedField !== targetFieldRef.current) {
+          setTargetField(resolvedField);
+          targetFieldRef.current = resolvedField;
         }
-      }, 60);
+        setMergedDraft(mergedText);
+        onAutoFill(resolvedField, mergedText);
+      }
     } finally {
       setIsBatchRunning(false);
     }
@@ -495,18 +538,42 @@ export function VisionScannerPanel({
     }
   };
 
-  const handleMergeAndAnalyze = () => {
+  const handleMergeAndAnalyze = (overrideField?: VisionTargetField) => {
+    const destField = overrideField ?? targetField;
+    if (overrideField) {
+      userPickedTargetRef.current = true;
+      setTargetField(overrideField);
+      targetFieldRef.current = overrideField;
+    }
     const safeText = redactPiiText(mergedDraft.trim()).redactedText;
     if (!safeText) {
       setQueueWarning("目前沒有可帶入的辨識內容，請先完成至少 1 份檔案解析。");
       return;
     }
     setMergedDraft(safeText);
-    onConfirmApply(targetField, safeText);
+    onConfirmApply(destField, safeText);
     const label =
-      TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label ?? "";
+      TARGET_FIELD_OPTIONS.find((t) => t.id === destField)?.label ?? "";
     setLastAppliedNotice(
       `已將全部 ${doneItems.length} 份已辨識內容（含個資去識別化遮罩）合併帶入「${label}」並啟動理賠攻防分析！`
+    );
+  };
+
+  const handleOnlyFillField = (destField: VisionTargetField) => {
+    userPickedTargetRef.current = true;
+    setTargetField(destField);
+    targetFieldRef.current = destField;
+    const safeText = redactPiiText(mergedDraft.trim()).redactedText;
+    if (!safeText) {
+      setQueueWarning("目前沒有可帶入的辨識內容，請先完成至少 1 份檔案解析。");
+      return;
+    }
+    setMergedDraft(safeText);
+    onAutoFill(destField, safeText);
+    const label =
+      TARGET_FIELD_OPTIONS.find((t) => t.id === destField)?.label ?? "";
+    setLastAppliedNotice(
+      `已將全部 ${doneItems.length} 份辨識內容填入下方「${label}」格子內（尚未觸發分析，您可繼續掃描其他單據後再按分析）。`
     );
   };
 
@@ -748,7 +815,11 @@ export function VisionScannerPanel({
             <button
               key={opt.id}
               type="button"
-              onClick={() => setTargetField(opt.id)}
+              onClick={() => {
+                userPickedTargetRef.current = true;
+                setTargetField(opt.id);
+                targetFieldRef.current = opt.id;
+              }}
               className={`rounded-xl border px-3 py-2 text-left transition ${
                 targetField === opt.id
                   ? "border-indigo-600 bg-indigo-50 ring-2 ring-indigo-500/20"
@@ -1203,15 +1274,56 @@ export function VisionScannerPanel({
                 </div>
               )}
 
-              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleMergeAndAnalyze}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
-                >
-                  <ArrowRightCircle className="h-4 w-4" />
-                  一鍵將全部已辨識內容合併帶入下方主分析區
-                </button>
+              <div className="mt-3 space-y-2">
+                <div className="text-[11px] font-bold text-indigo-900">
+                  點選要填入下方哪一個格子（僅填入、可再繼續掃描其他文件）：
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleOnlyFillField("policyClause")}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      targetField === "policyClause"
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
+                    }`}
+                  >
+                    填入「1. 保單條款」
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOnlyFillField("medicalDocs")}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      targetField === "medicalDocs"
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
+                    }`}
+                  >
+                    填入「2. 診斷書／收據」
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOnlyFillField("insurerNotice")}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      targetField === "insurerNotice"
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
+                    }`}
+                  >
+                    填入「3. 照會／拒賠函」
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleMergeAndAnalyze()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
+                  >
+                    <ArrowRightCircle className="h-4 w-4" />
+                    帶入「{TARGET_FIELD_OPTIONS.find((t) => t.id === targetField)?.label}」並立即分析
+                  </button>
+                </div>
               </div>
             </div>
           </div>
